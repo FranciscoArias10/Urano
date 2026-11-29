@@ -23,6 +23,8 @@ import {
   ZoomBoundsInput,
 } from '../../utils/imageZoomUtils';
 import { useVaultStore } from '../../stores/vaultStore';
+import { useSettingsStore } from '../../stores/settingsStore';
+import { confirmDialog } from '../../utils/confirmDialog';
 import { useNoticeStore } from '../common/Notice';
 import { useT } from '../../stores/localeStore';
 import { UranoMenu, MenuItemData } from '../common/UranoMenu';
@@ -225,6 +227,14 @@ export const ImageView: React.FC<ImageViewProps> = ({ filePath }) => {
       icon: <Trash2 size={14} />,
       isWarning: true,
       action: async () => {
+        if (useSettingsStore.getState().settings.confirmFileDeletion) {
+          const fileName = filePath.replace(/\\/g, '/').split('/').pop() || filePath;
+          const confirmed = await confirmDialog(
+            t('app.dialogs.confirmDelete', { name: fileName }),
+            { kind: 'warning' }
+          );
+          if (!confirmed) return;
+        }
         await deleteItem(filePath);
         showNotice(t('image.notices.deleted'), 2000, 'info');
       },

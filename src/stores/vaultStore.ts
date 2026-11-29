@@ -55,6 +55,7 @@ import {
   type FileNameValidationResult,
   type ValidateFileNameOptions,
 } from '../utils/fileNameValidation';
+import { confirmDialog } from '../utils/confirmDialog';
 
 const triggerAutoSync = (vaultPath?: string | null, vaultName?: string | null) => {
   if (vaultPath) {
@@ -1931,8 +1932,9 @@ export const useVaultStore = create<VaultState>((set, get) => ({
             if (unlinkedAttachments.length > 0) {
               let shouldDelete = deleteAttachmentsMode === 'always';
               if (deleteAttachmentsMode === 'ask') {
-                shouldDelete = window.confirm(
-                  t('vault.confirmDeleteUnlinkedAttachments', { count: unlinkedAttachments.length })
+                shouldDelete = await confirmDialog(
+                  t('vault.confirmDeleteUnlinkedAttachments', { count: unlinkedAttachments.length }),
+                  { kind: 'warning' }
                 );
               }
               if (shouldDelete) {
