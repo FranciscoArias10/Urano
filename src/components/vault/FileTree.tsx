@@ -35,6 +35,7 @@ import { useNoticeStore } from '../common/Notice';
 import { Tooltip } from '../common/Tooltip';
 import { isSamePath, normalizePath } from '../../utils/pathUtils';
 import { URANO_REVEAL_FOLDER_EVENT } from '../../utils/bookmarksUtils';
+import { confirmDialog } from '../../utils/confirmDialog';
 
 function toCollapsedKey(path: string): string {
   return normalizePath(path).toLowerCase();
@@ -760,11 +761,12 @@ const FileTreeItem: React.FC<FileTreeItemProps> = ({ item, depth }) => {
           isWarning: true,
           action: async () => {
             // Settings → Files and links → "Confirm file deletion"
-            if (
-              useSettingsStore.getState().settings.confirmFileDeletion &&
-              !window.confirm(t('fileTree.confirmDelete', { name: item.name }))
-            ) {
-              return;
+            if (useSettingsStore.getState().settings.confirmFileDeletion) {
+              const confirmed = await confirmDialog(
+                t('fileTree.confirmDelete', { name: item.name }),
+                { kind: 'warning' }
+              );
+              if (!confirmed) return;
             }
             await deleteItem(item.path);
           },
@@ -867,11 +869,12 @@ const FileTreeItem: React.FC<FileTreeItemProps> = ({ item, depth }) => {
           isWarning: true,
           action: async () => {
             // Settings → Files and links → "Confirm file deletion"
-            if (
-              useSettingsStore.getState().settings.confirmFileDeletion &&
-              !window.confirm(t('fileTree.confirmDelete', { name: item.name }))
-            ) {
-              return;
+            if (useSettingsStore.getState().settings.confirmFileDeletion) {
+              const confirmed = await confirmDialog(
+                t('fileTree.confirmDelete', { name: item.name }),
+                { kind: 'warning' }
+              );
+              if (!confirmed) return;
             }
             await deleteItem(item.path);
           },

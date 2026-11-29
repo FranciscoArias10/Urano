@@ -37,6 +37,7 @@ import {
   normalizePath,
 } from './utils/pathUtils';
 import { validateVaultRelativePath } from './utils/fileNameValidation';
+import { confirmDialog } from './utils/confirmDialog';
 import {
   resolveTemplateFolder,
   resolveTemplateVariables,
@@ -1564,11 +1565,12 @@ const MainApp: React.FC = () => {
   const handleDeleteFile = async () => {
     if (!activeFile) return;
     const name = activeFileName || activeFile;
-    if (
-      useSettingsStore.getState().settings.confirmFileDeletion &&
-      !window.confirm(t('app.dialogs.confirmDelete', { name }))
-    ) {
-      return;
+    if (useSettingsStore.getState().settings.confirmFileDeletion) {
+      const confirmed = await confirmDialog(
+        t('app.dialogs.confirmDelete', { name }),
+        { kind: 'warning' }
+      );
+      if (!confirmed) return;
     }
     try {
       await deleteItem(activeFile);

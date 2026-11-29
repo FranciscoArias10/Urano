@@ -65,6 +65,7 @@ import {
   stripInlineTitleNewlines,
   validateFileName,
 } from '../../utils/fileNameValidation';
+import { confirmDialog } from '../../utils/confirmDialog';
 import { getHeadingSectionAtPos } from '../../services/noteComposerService';
 import { getRelativeVaultPath, isPathExcluded, isSamePath, normalizePath } from '../../utils/pathUtils';
 import { UranoMenu, MenuItemData } from '../common/UranoMenu';
@@ -1147,6 +1148,14 @@ export const Editor: React.FC<EditorProps> = ({
           icon: <Trash2 size={14} />,
           isWarning: true,
           action: async () => {
+            if (useSettingsStore.getState().settings.confirmFileDeletion) {
+              const fileName = filePath.replace(/\\/g, '/').split('/').pop() || filePath;
+              const confirmed = await confirmDialog(
+                t('app.dialogs.confirmDelete', { name: fileName }),
+                { kind: 'warning' }
+              );
+              if (!confirmed) return;
+            }
             await deleteItem(filePath);
             showNotice(t('editor.notices.fileDeleted'), 2000, 'info');
             if (viewRef.current) {
