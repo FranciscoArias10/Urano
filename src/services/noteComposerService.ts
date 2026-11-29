@@ -6,6 +6,8 @@ import {
   type NoteComposerAfterExtract,
 } from '../stores/settingsStore';
 import { useVaultStore } from '../stores/vaultStore';
+import { useLocaleStore } from '../stores/localeStore';
+import { formatDailyNoteDate } from '../utils/dailyNotesUtils';
 import { scanAffectedLinks } from './linkRefactorService';
 import {
   normalizePath,
@@ -16,57 +18,16 @@ import {
 import { validateVaultRelativePath } from '../utils/fileNameValidation';
 
 /**
- * Formats a Date according to Obsidian/Moment-style tokens commonly used in
- * Note Composer templates (`YYYY`, `YY`, `MM`, `M`, `DD`, `D`, `HH`, `H`,
- * `hh`, `h`, `mm`, `m`, `ss`, `s`).
+ * Formats a Date according to Obsidian/Moment-style tokens used in Note Composer
+ * templates (`YYYY`, `YY`, `MMMM`, `MMM`, `MM`, `M`, `DD`, `D`, `[literal]`, etc.).
  */
-export function formatNoteComposerDate(date: Date, format: string): string {
-  const year = date.getFullYear();
-  const month = date.getMonth() + 1;
-  const day = date.getDate();
-  const hours24 = date.getHours();
-  const hours12 = hours24 % 12 || 12;
-  const minutes = date.getMinutes();
-  const seconds = date.getSeconds();
-  const pad2 = (n: number) => String(n).padStart(2, '0');
-
-  return format.replace(
-    /YYYY|YY|MM|M|DD|D|HH|H|hh|h|mm|m|ss|s/g,
-    (token) => {
-      switch (token) {
-        case 'YYYY':
-          return String(year);
-        case 'YY':
-          return String(year).slice(-2);
-        case 'MM':
-          return pad2(month);
-        case 'M':
-          return String(month);
-        case 'DD':
-          return pad2(day);
-        case 'D':
-          return String(day);
-        case 'HH':
-          return pad2(hours24);
-        case 'H':
-          return String(hours24);
-        case 'hh':
-          return pad2(hours12);
-        case 'h':
-          return String(hours12);
-        case 'mm':
-          return pad2(minutes);
-        case 'm':
-          return String(minutes);
-        case 'ss':
-          return pad2(seconds);
-        case 's':
-          return String(seconds);
-        default:
-          return token;
-      }
-    }
-  );
+export function formatNoteComposerDate(
+  date: Date,
+  format: string,
+  locale?: string
+): string {
+  const activeLocale = locale ?? useLocaleStore.getState().language;
+  return formatDailyNoteDate(date, format, activeLocale);
 }
 
 /**
@@ -159,13 +120,24 @@ export async function applyNoteComposerTemplate(
   if (!templateRaw) return content;
 
   const now = new Date();
+  const settings = useSettingsStore.getState().settings;
+  const locale = useLocaleStore.getState().language;
+  const defaultDateFormat = settings.templatesDateFormat || 'YYYY-MM-DD';
+  const defaultTimeFormat = settings.templatesTimeFormat || 'HH:mm';
   let hasContentPlaceholder = false;
 
-  let result = templateRaw.replace(/\{\{date:([^}]+)\}\}/gi, (_, fmt: string) =>
-    formatNoteComposerDate(now, fmt.trim())
+  let result = templateRaw.replace(/\{\{\s*date:([^}]+)\s*\}\}/gi, (_, fmt: string) =>
+    formatNoteComposerDate(now, fmt.trim(), locale)
   );
-  result = result.replace(/\{\{date\}\}/gi, () => formatNoteComposerDate(now, 'YYYY-MM-DD'));
-  result = result.replace(/\{\{time\}\}/gi, () => formatNoteComposerDate(now, 'HH:mm'));
+  result = result.replace(/\{\{\s*time:([^}]+)\s*\}\}/gi, (_, fmt: string) =>
+    formatNoteComposerDate(now, fmt.trim(), locale)
+  );
+  result = result.replace(/\{\{\s*date\s*\}\}/gi, () =>
+    formatNoteComposerDate(now, defaultDateFormat, locale)
+  );
+  result = result.replace(/\{\{\s*time\s*\}\}/gi, () =>
+    formatNoteComposerDate(now, defaultTimeFormat, locale)
+  );
   result = result.replace(/\{\{fromTitle\}\}/g, () => fromTitle);
   result = result.replace(/\{\{newTitle\}\}/g, () => newTitle);
   result = result.replace(/\{\{content\}\}/g, () => {
