@@ -1293,7 +1293,9 @@
     "noSelectionNotice": "Selecciona texto en el editor para extraerlo a una nota",
     "noHeadingNotice": "Coloca el cursor en un encabezado para extraerlo",
     "mergedSuccess": "Nota combinada en \"{name}\"",
-    "mergeFailed": "Error al combinar las notas"
+    "mergeFailed": "Error al combinar las notas",
+    "cannotExtractSelf": "No se puede extraer contenido hacia la misma nota",
+    "cannotMergeSelf": "No se puede combinar una nota consigo misma"
   },
   "pagePreview": {
     "emptyNote": "Esta nota está vacía.",

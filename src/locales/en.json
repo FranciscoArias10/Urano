@@ -1293,7 +1293,9 @@
     "noSelectionNotice": "Select text in the editor to extract into a note",
     "noHeadingNotice": "Place the cursor on a heading to extract it",
     "mergedSuccess": "Merged note into \"{name}\"",
-    "mergeFailed": "Failed to merge notes"
+    "mergeFailed": "Failed to merge notes",
+    "cannotExtractSelf": "Cannot extract content into the same note",
+    "cannotMergeSelf": "Cannot merge a note into itself"
   },
   "pagePreview": {
     "emptyNote": "This note is empty.",

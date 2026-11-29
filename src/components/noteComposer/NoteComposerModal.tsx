@@ -48,6 +48,29 @@ interface CreateCandidate {
 
 type PickerOption = CandidateNote | CreateCandidate;
 
+function isSameNoteNameAsSource(
+  rawTargetName: string,
+  fromPath: string,
+  vaultPath: string | null
+): boolean {
+  const cleanName = rawTargetName
+    .replace(/\\/g, '/')
+    .replace(/^\/+|\/+$/g, '')
+    .replace(/\.md$/i, '')
+    .trim();
+  if (!cleanName) return false;
+  const sourceRel = getRelativeVaultPath(fromPath, vaultPath || '');
+  if (cleanName.toLowerCase() === sourceRel.toLowerCase()) return true;
+  if (!cleanName.includes('/') && cleanName.toLowerCase() === getCleanFileName(fromPath).toLowerCase()) {
+    return true;
+  }
+  const baseDir = cleanName.includes('/')
+    ? normalizePath(vaultPath || '')
+    : normalizePath(resolveNewFileDir(vaultPath || '', fromPath));
+  const candidateFullPath = baseDir ? `${baseDir}/${cleanName}.md` : '';
+  return Boolean(candidateFullPath && isSamePath(candidateFullPath, fromPath));
+}
+
 export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({ request, onClose }) => {
   const t = useT();
   const fileTree = useVaultStore((s) => s.fileTree);
@@ -91,7 +114,7 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({ request, o
         }
         if (!item.name.toLowerCase().endsWith('.md')) continue;
         if (isPathExcluded(item.path, userIgnoreFilters)) continue;
-        if (request?.mode === 'merge' && isSamePath(item.path, request.fromPath)) continue;
+        if (request && isSamePath(item.path, request.fromPath)) continue;
 
         const relPath = getRelativeVaultPath(item.path, activeVault || '');
         const title = getCleanFileName(item.path);
@@ -120,15 +143,15 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({ request, o
         )
       : allNotes;
 
-    const cleanTargetName = q.replace(/\.md$/i, '').trim();
+    const cleanTargetName = q.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').replace(/\.md$/i, '').trim();
     const exactMatch = filtered.some(
       (n) =>
         n.title.toLowerCase() === cleanTargetName.toLowerCase() ||
         n.relPath.toLowerCase() === cleanTargetName.toLowerCase()
     );
-    const sameAsSource =
-      request &&
-      cleanTargetName.toLowerCase() === getCleanFileName(request.fromPath).toLowerCase();
+    const sameAsSource = Boolean(
+      request && isSameNoteNameAsSource(cleanTargetName, request.fromPath, activeVault)
+    );
 
     const list: PickerOption[] = [...filtered];
     if (cleanTargetName && !exactMatch && !sameAsSource) {
@@ -139,7 +162,7 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({ request, o
       });
     }
     return list;
-  }, [allNotes, query, request]);
+  }, [allNotes, query, request, activeVault]);
 
   useEffect(() => {
     if (selectedIndex >= options.length) {
@@ -273,8 +296,18 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({ request, o
 
     if (e.shiftKey && e.key === 'Enter') {
       e.preventDefault();
-      const trimmed = query.trim().replace(/\.md$/i, '');
+      const trimmed = query.replace(/\\/g, '/').trim().replace(/^\/+|\/+$/g, '').replace(/\.md$/i, '');
       if (!trimmed) return;
+      if (isSameNoteNameAsSource(trimmed, request.fromPath, activeVault)) {
+        showNotice(
+          request.mode === 'extract'
+            ? t('noteComposer.cannotExtractSelf')
+            : t('noteComposer.cannotMergeSelf'),
+          4000,
+          'error'
+        );
+        return;
+      }
       handleChooseOption({ kind: 'create', newNoteName: trimmed, title: trimmed });
       return;
     }
