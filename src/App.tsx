@@ -791,10 +791,17 @@ const MainApp: React.FC = () => {
       mode: 'merge',
       fromPath: sourcePath,
       onMerged: (mergedFromPath, targetPath, targetTitle) => {
+        const existingTargetTab = tabsRef.current.find((tab) =>
+          isSamePath(tab.filePath, targetPath)
+        );
         setTabs((prev) => {
           const hasTargetTab = prev.some((tab) => isSamePath(tab.filePath, targetPath));
           if (hasTargetTab) {
-            return prev.filter((tab) => !isSamePath(tab.filePath, mergedFromPath));
+            return prev
+              .filter((tab) => !isSamePath(tab.filePath, mergedFromPath))
+              .map((tab) =>
+                isSamePath(tab.filePath, targetPath) ? { ...tab, isDirty: false } : tab
+              );
           }
           return prev.map((tab) =>
             isSamePath(tab.filePath, mergedFromPath)
@@ -802,6 +809,9 @@ const MainApp: React.FC = () => {
               : tab
           );
         });
+        if (existingTargetTab) {
+          setActiveTabId(existingTargetTab.id);
+        }
       },
     });
   }, []);

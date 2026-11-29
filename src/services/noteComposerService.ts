@@ -7,6 +7,7 @@ import {
 } from '../stores/settingsStore';
 import { useVaultStore } from '../stores/vaultStore';
 import { useLocaleStore } from '../stores/localeStore';
+import { t } from '../locales/i18n';
 import { formatDailyNoteDate } from '../utils/dailyNotesUtils';
 import { scanAffectedLinks } from './linkRefactorService';
 import {
@@ -358,17 +359,23 @@ async function appendOrCreateNote(
   renderedContent: string
 ): Promise<string> {
   if (exists) {
+    const liveVault = useVaultStore.getState();
     let existing = '';
-    try {
-      existing = await invoke<string>('read_file', { filePath: finalPath });
-    } catch {
-      existing = '';
+    if (isSamePath(liveVault.activeFile, finalPath)) {
+      existing = liveVault.fileContent;
+    } else {
+      try {
+        existing = await invoke<string>('read_file', { filePath: finalPath });
+      } catch {
+        existing = liveVault.notesContentMap[finalPath] || '';
+      }
     }
     const merged =
       existing.trim().length > 0
         ? `${existing.replace(/\s+$/, '')}\n\n${renderedContent}`
         : renderedContent;
     await invoke('write_file', { filePath: finalPath, content: merged });
+    useSettingsStore.getState().recordSnapshot(finalPath, merged);
     return merged;
   }
 
@@ -385,6 +392,7 @@ async function appendOrCreateNote(
 
   await invoke('create_file', { filePath: finalPath });
   await invoke('write_file', { filePath: finalPath, content: renderedContent });
+  useSettingsStore.getState().recordSnapshot(finalPath, renderedContent);
   return renderedContent;
 }
 
@@ -411,7 +419,7 @@ export async function executeNoteExtraction(
 ): Promise<ExecuteNoteExtractionResult> {
   const { extractedText, fromPath, targetPath, newNoteName } = params;
   const vaultState = useVaultStore.getState();
-  const { activeVault, fileTree, notesContentMap } = vaultState;
+  const { activeVault, fileTree } = vaultState;
   if (!activeVault) {
     throw new Error('No active vault');
   }
@@ -426,6 +434,10 @@ export async function executeNoteExtraction(
     newNoteName,
   });
 
+  if (isSamePath(finalPath, fromPath)) {
+    throw new Error(t('noteComposer.cannotExtractSelf'));
+  }
+
   const rendered = await applyNoteComposerTemplate({
     content: extractedText,
     fromTitle,
@@ -437,9 +449,17 @@ export async function executeNoteExtraction(
 
   const writtenContent = await appendOrCreateNote(finalPath, activeVault, exists, rendered);
 
-  useVaultStore.setState({
-    notesContentMap: { ...notesContentMap, [finalPath]: writtenContent },
-  });
+  const latestAfterWrite = useVaultStore.getState();
+  const nextNotesMap = { ...latestAfterWrite.notesContentMap, [finalPath]: writtenContent };
+  if (isSamePath(latestAfterWrite.activeFile, finalPath)) {
+    useVaultStore.setState({
+      fileContent: writtenContent,
+      isDirty: false,
+      notesContentMap: nextNotesMap,
+    });
+  } else {
+    useVaultStore.setState({ notesContentMap: nextNotesMap });
+  }
   await vaultState.refreshTree();
 
   const replacementText = buildNoteComposerReplacement(
@@ -475,7 +495,7 @@ export async function executeNoteMerge(
 ): Promise<ExecuteNoteMergeResult> {
   const { sourcePath, targetPath, newNoteName } = params;
   const vaultState = useVaultStore.getState();
-  const { activeVault, activeFile, fileContent, fileTree, notesContentMap } = vaultState;
+  const { activeVault, fileTree } = vaultState;
   if (!activeVault) {
     throw new Error('No active vault');
   }
@@ -489,17 +509,28 @@ export async function executeNoteMerge(
   });
 
   if (isSamePath(finalPath, sourcePath)) {
-    throw new Error('Cannot merge a note into itself');
+    throw new Error(t('noteComposer.cannotMergeSelf'));
   }
 
+  // Persist any unsaved edits in the currently open destination or third-party note
+  // before reading files / scanning internal links so no edits are clobbered.
+  if (
+    vaultState.isDirty &&
+    vaultState.activeFile &&
+    !isSamePath(vaultState.activeFile, sourcePath)
+  ) {
+    await vaultState.saveCurrentFile();
+  }
+
+  const freshVault = useVaultStore.getState();
   let sourceContent = '';
-  if (isSamePath(activeFile, sourcePath)) {
-    sourceContent = fileContent;
+  if (isSamePath(freshVault.activeFile, sourcePath)) {
+    sourceContent = freshVault.fileContent;
   } else {
     try {
       sourceContent = await invoke<string>('read_file', { filePath: sourcePath });
     } catch {
-      sourceContent = notesContentMap[sourcePath] || '';
+      sourceContent = freshVault.notesContentMap[sourcePath] || '';
     }
   }
 
@@ -511,7 +542,7 @@ export async function executeNoteMerge(
     newTitle: targetTitle,
     templatePath: settings.noteComposerTemplatePath,
     vaultPath: activeVault,
-    fileTree,
+    fileTree: freshVault.fileTree,
   });
 
   const mergedContent = await appendOrCreateNote(finalPath, activeVault, exists, rendered);
@@ -521,7 +552,7 @@ export async function executeNoteMerge(
     ...useVaultStore.getState().notesContentMap,
     [finalPath]: mergedContent,
   };
-  if (isSamePath(activeFile, finalPath)) {
+  if (isSamePath(useVaultStore.getState().activeFile, finalPath)) {
     useVaultStore.setState({ fileContent: mergedContent, isDirty: false, notesContentMap: updatedMap });
   } else {
     useVaultStore.setState({ notesContentMap: updatedMap });
