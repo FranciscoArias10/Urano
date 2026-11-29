@@ -939,7 +939,9 @@
       "next": "Notas diarias: Abrir nota diaria siguiente"
     },
     "templates": {
-      "insert": "Plantillas: Insertar plantilla"
+      "insert": "Plantillas: Insertar plantilla",
+      "insertCurrentDate": "Plantillas: Insertar fecha actual",
+      "insertCurrentTime": "Plantillas: Insertar hora actual"
     },
     "bases": {
       "new": "Bases: Crear nueva base de datos (.base)"
@@ -1508,24 +1510,18 @@
   },
   "templates": {
     "title": "Insertar plantilla",
-    "preview": "Vista previa",
-    "escHint": "Presiona Esc para cancelar",
-    "insert": "Insertar",
-    "daily": {
-      "name": "Nota diaria",
-      "description": "Plantilla estructurada para seguimiento y tareas del día"
-    },
-    "meeting": {
-      "name": "Acta de reunión",
-      "description": "Registro de participantes, puntos tratados y acuerdos tomados"
-    },
-    "project": {
-      "name": "Plan de proyecto",
-      "description": "Definición de objetivos, hitos, recursos y entregables"
-    },
-    "reading": {
-      "name": "Ficha de lectura / resumen",
-      "description": "Ideas clave, conceptos destacados y citas de libros o artículos"
+    "promptTypeTemplate": "Escriba el nombre de una plantilla...",
+    "noTemplatesFound": "No se encontraron plantillas",
+    "navigateHint": "para navegar",
+    "insertHint": "para insertar",
+    "dismissHint": "para cerrar",
+    "notices": {
+      "noFolderSet": "Error al listar plantillas. No se configuró una carpeta de plantillas.",
+      "folderNotFound": "Error al listar las plantillas. No se encontró la carpeta \"{{folderOption}}\".",
+      "invalidFolder": "Error al listar las plantillas. La carpeta de plantillas es inválida.",
+      "invalidProperties": "No se pudo insertar la plantilla, las propiedades en la plantilla no se pudieron leer.",
+      "readError": "No se pudo leer la plantilla seleccionada.",
+      "noActiveEditor": "Abre una nota en modo edición para insertar contenido."
     }
   },
   "updateLinks": {

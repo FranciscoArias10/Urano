@@ -335,6 +335,20 @@ export const HOTKEY_CATALOG: HotkeyCommand[] = [
     section: 'templates',
   },
   {
+    id: 'templates:insert-current-date',
+    nameEs: 'Plantillas: Insertar fecha actual',
+    nameEn: 'Templates: Insert current date',
+    defaultHotkeys: [],
+    section: 'templates',
+  },
+  {
+    id: 'templates:insert-current-time',
+    nameEs: 'Plantillas: Insertar hora actual',
+    nameEn: 'Templates: Insert current time',
+    defaultHotkeys: [],
+    section: 'templates',
+  },
+  {
     id: 'bases:new',
     nameEs: 'Bases: Crear nueva base de datos (.base)',
     nameEn: 'Bases: Create new database',
