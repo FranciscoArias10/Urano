@@ -170,6 +170,24 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({ request, o
     }
   }, [options.length, selectedIndex]);
 
+  useEffect(() => {
+    if (!request) return;
+    const onWindowKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (isSubmitting) return;
+      if (pendingMergeTarget) {
+        setPendingMergeTarget(null);
+        window.setTimeout(() => inputRef.current?.focus(), 20);
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onWindowKeyDown, true);
+    return () => window.removeEventListener('keydown', onWindowKeyDown, true);
+  }, [request, isSubmitting, pendingMergeTarget, onClose]);
+
   if (!request) return null;
 
   const fromTitle = getCleanFileName(request.fromPath);
