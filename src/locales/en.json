@@ -939,7 +939,9 @@
       "next": "Daily notes: Open next daily note"
     },
     "templates": {
-      "insert": "Templates: Insert template"
+      "insert": "Templates: Insert template",
+      "insertCurrentDate": "Templates: Insert current date",
+      "insertCurrentTime": "Templates: Insert current time"
     },
     "bases": {
       "new": "Bases: Create new base"
@@ -1508,24 +1510,18 @@
   },
   "templates": {
     "title": "Insert template",
-    "preview": "Preview",
-    "escHint": "Press Esc to cancel",
-    "insert": "Insert",
-    "daily": {
-      "name": "Daily note",
-      "description": "Structured template for tracking the day's progress and tasks"
-    },
-    "meeting": {
-      "name": "Meeting notes",
-      "description": "Record of attendees, topics discussed and decisions made"
-    },
-    "project": {
-      "name": "Project plan",
-      "description": "Definition of goals, milestones, resources and deliverables"
-    },
-    "reading": {
-      "name": "Reading notes / summary",
-      "description": "Key ideas, highlighted concepts and quotes from books or articles"
+    "promptTypeTemplate": "Type name of a template...",
+    "noTemplatesFound": "No templates found",
+    "navigateHint": "to navigate",
+    "insertHint": "to insert",
+    "dismissHint": "to dismiss",
+    "notices": {
+      "noFolderSet": "Failed to list templates. No template folder configured.",
+      "folderNotFound": "Failed to list templates. Folder “{{folderOption}}” not found.",
+      "invalidFolder": "Failed to list templates. Template folder is invalid.",
+      "invalidProperties": "Unable to insert template, the properties in the template file could not be read.",
+      "readError": "Could not read the selected template.",
+      "noActiveEditor": "Open a note in edit mode to insert content."
     }
   },
   "updateLinks": {

@@ -358,7 +358,7 @@ export const DEFAULT_SETTINGS: UranoSettings = {
   pagePreviewRequireCtrl: { ...DEFAULT_PAGE_PREVIEW_CONFIG },
   quickSwitcherShowAttachments: true,
   quickSwitcherShowExistingOnly: false,
-  templatesFolder: 'Templates',
+  templatesFolder: '',
   templatesDateFormat: 'YYYY-MM-DD',
   templatesTimeFormat: 'HH:mm',
   communityRestrictedMode: true,

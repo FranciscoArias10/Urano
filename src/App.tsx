@@ -29,6 +29,7 @@ import { isImagePath } from './services/storageAdapter';
 import {
   getRelativeVaultPath,
   getRelativeVaultFolderSegments,
+  getCleanFileName,
   isSamePath,
   resolveFilePathInVault,
   resolveVaultLinkTarget,
@@ -36,6 +37,14 @@ import {
   normalizePath,
 } from './utils/pathUtils';
 import { validateVaultRelativePath } from './utils/fileNameValidation';
+import {
+  resolveTemplateFolder,
+  resolveTemplateVariables,
+  buildTemplateEditorChanges,
+  formatCurrentDateForTemplate,
+  formatCurrentTimeForTemplate,
+  type VaultTemplateFile,
+} from './utils/templatesUtils';
 import { FILE_RENAMED_EVENT, FileRenamedDetail } from './services/linkRefactorService';
 import { TemplateModal } from './components/templates/TemplateModal';
 import {
@@ -119,6 +128,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Save,
+  Clock,
 } from 'lucide-react';
 import { isPathExcluded } from './utils/pathUtils';
 
@@ -279,6 +289,8 @@ const MainApp: React.FC = () => {
 
   // Template Picker Modal
   const [showTemplateModal, setShowTemplateModal] = useState(false);
+  const [availableTemplates, setAvailableTemplates] = useState<VaultTemplateFile[]>([]);
+  const openTemplateModalRef = useRef<() => void>(() => {});
 
   const {
     activeVault,
@@ -1167,7 +1179,7 @@ const MainApp: React.FC = () => {
     };
 
     const handleUranoTemplates = () => {
-      setShowTemplateModal(true);
+      openTemplateModalRef.current();
     };
 
     const handleUranoEditorJump = () => {
@@ -1269,31 +1281,131 @@ const MainApp: React.FC = () => {
     }
   };
 
-  // Insert template into note
-  const handleInsertTemplate = async (templateContent: string) => {
+  const handleOpenTemplateModal = () => {
+    const { fileTree: latestTree, activeVault: latestVault } = useVaultStore.getState();
+    const { templatesFolder } = useSettingsStore.getState().settings;
+    const resolution = resolveTemplateFolder(latestTree, latestVault, templatesFolder);
+
+    if (resolution.status === 'no-folder') {
+      showNotice(t('templates.notices.noFolderSet'), 4000, 'error');
+      return;
+    }
+    if (resolution.status === 'invalid-folder') {
+      showNotice(t('templates.notices.invalidFolder'), 4000, 'error');
+      return;
+    }
+    if (resolution.status === 'not-found') {
+      showNotice(
+        t('templates.notices.folderNotFound', { folderOption: resolution.folderOption }),
+        4000,
+        'error'
+      );
+      return;
+    }
+
+    setAvailableTemplates(resolution.templates);
+    setShowTemplateModal(true);
+  };
+  openTemplateModalRef.current = handleOpenTemplateModal;
+
+  const insertPlainTextAtCursor = (text: string) => {
     const view = getActiveEditorView();
-    if (view && activeFile && !activeFile.endsWith('.canvas') && !activeFile.endsWith('.base')) {
-      const tr = view.state.update({
-        changes: {
-          from: view.state.selection.main.from,
-          to: view.state.selection.main.to,
-          insert: templateContent,
-        },
-        selection: { anchor: view.state.selection.main.from + templateContent.length },
+    if (!view || !activeFile || activeFile.endsWith('.canvas') || activeFile.endsWith('.base')) {
+      showNotice(t('templates.notices.noActiveEditor'), 3000, 'info');
+      return;
+    }
+    const from = view.state.selection.main.from;
+    const to = view.state.selection.main.to;
+    view.dispatch(
+      view.state.update({
+        changes: { from, to, insert: text },
+        selection: { anchor: from + text.length },
         userEvent: 'input.template',
-      });
-      view.dispatch(tr);
-      view.focus();
-      showNotice(t('app.notices.templateInserted'), 2500, 'info');
-    } else {
-      const newNote = await createUntitledNote(activeVault || undefined);
-      if (newNote?.path) {
-        updateContent(templateContent);
-        await saveCurrentFile();
-        showNotice(t('app.notices.noteCreatedWithTemplate'), 2500, 'info');
+      })
+    );
+    view.focus();
+  };
+
+  const handleInsertCurrentDate = () => {
+    const { templatesDateFormat } = useSettingsStore.getState().settings;
+    const language = useLocaleStore.getState().language;
+    insertPlainTextAtCursor(formatCurrentDateForTemplate(templatesDateFormat, language));
+  };
+
+  const handleInsertCurrentTime = () => {
+    const { templatesTimeFormat } = useSettingsStore.getState().settings;
+    const language = useLocaleStore.getState().language;
+    insertPlainTextAtCursor(formatCurrentTimeForTemplate(templatesTimeFormat, language));
+  };
+
+  // Insert selected vault template into note (1:1 with Obsidian core Templates plugin)
+  const handleInsertTemplate = async (template: VaultTemplateFile) => {
+    setShowTemplateModal(false);
+
+    const vaultState = useVaultStore.getState();
+    let rawTemplate = vaultState.notesContentMap[template.path];
+    if (rawTemplate === undefined) {
+      try {
+        rawTemplate = await invoke<string>('read_file', { filePath: template.path });
+      } catch {
+        showNotice(t('templates.notices.readError'), 4000, 'error');
+        return;
       }
     }
-    setShowTemplateModal(false);
+
+    const currentSettings = useSettingsStore.getState().settings;
+    const language = useLocaleStore.getState().language;
+    const currentFile = vaultState.activeFile;
+    const view = getActiveEditorView();
+
+    if (view && currentFile && !currentFile.endsWith('.canvas') && !currentFile.endsWith('.base')) {
+      const title = getCleanFileName(currentFile);
+      const resolved = resolveTemplateVariables(rawTemplate, {
+        title,
+        date: new Date(),
+        dateFormat: currentSettings.templatesDateFormat,
+        timeFormat: currentSettings.templatesTimeFormat,
+        locale: language,
+      });
+      const result = buildTemplateEditorChanges(
+        view.state.doc.toString(),
+        view.state.selection.main.from,
+        view.state.selection.main.to,
+        resolved
+      );
+      if (result.error === 'invalid-properties') {
+        showNotice(t('templates.notices.invalidProperties'), 4000, 'error');
+        return;
+      }
+      view.dispatch(
+        view.state.update({
+          changes: result.changes,
+          selection: { anchor: result.nextSelectionAnchor },
+          userEvent: 'input.template',
+        })
+      );
+      view.focus();
+      return;
+    }
+
+    if (currentFile && currentFile.toLowerCase().endsWith('.md')) {
+      showNotice(t('templates.notices.noActiveEditor'), 3500, 'info');
+      return;
+    }
+
+    const newNote = await createUntitledNote(activeVault || undefined);
+    if (newNote?.path) {
+      const resolved = resolveTemplateVariables(rawTemplate, {
+        title: getCleanFileName(newNote.path),
+        date: new Date(),
+        dateFormat: currentSettings.templatesDateFormat,
+        timeFormat: currentSettings.templatesTimeFormat,
+        locale: language,
+      });
+      updateContent(resolved);
+      await saveCurrentFile();
+      showNotice(t('app.notices.noteCreatedWithTemplate'), 2500, 'info');
+    }
   };
 
   const handleCreateRootFolder = async () => {
@@ -1941,7 +2053,19 @@ const MainApp: React.FC = () => {
       id: 'templates:insert',
       name: t('commands.templates.insert'),
       icon: <Copy size={15} />,
-      action: () => setShowTemplateModal(true),
+      action: handleOpenTemplateModal,
+    },
+    {
+      id: 'templates:insert-current-date',
+      name: t('commands.templates.insertCurrentDate'),
+      icon: <Calendar size={15} />,
+      action: handleInsertCurrentDate,
+    },
+    {
+      id: 'templates:insert-current-time',
+      name: t('commands.templates.insertCurrentTime'),
+      icon: <Clock size={15} />,
+      action: handleInsertCurrentTime,
     },
     {
       id: 'bases:new',
@@ -2359,7 +2483,7 @@ const MainApp: React.FC = () => {
       setShowLeftSidebar(true);
       setSidebarTab('search');
     },
-    openTemplates: () => setShowTemplateModal(true),
+    openTemplates: handleOpenTemplateModal,
     reload: async () => {
       const { isDirty: dirty, activeFile: currentFile, saveCurrentFile: flush } =
         useVaultStore.getState();
@@ -2417,7 +2541,7 @@ const MainApp: React.FC = () => {
       case 'templates':
         return corePlugins.templates ? (
           <Tooltip key="templates" content={t('app.ribbon.insertTemplate')} position="right">
-            <button onClick={() => setShowTemplateModal(true)} className="side-dock-ribbon-action">
+            <button onClick={handleOpenTemplateModal} className="side-dock-ribbon-action">
               <Copy size={18} />
             </button>
           </Tooltip>
@@ -2888,8 +3012,9 @@ const MainApp: React.FC = () => {
       {/* Template Selection Modal */}
       <TemplateModal
         isOpen={showTemplateModal}
+        templates={availableTemplates}
         onClose={() => setShowTemplateModal(false)}
-        onInsert={handleInsertTemplate}
+        onSelectTemplate={handleInsertTemplate}
       />
 
       {/* Note Composer Modal (extract selection/heading & merge notes) */}

@@ -1,156 +1,193 @@
-import React, { useState } from 'react';
-import { FileText, Calendar, Users, Briefcase, BookOpen, X, Check } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FileText } from 'lucide-react';
 import { useT } from '../../stores/localeStore';
-
-export interface TemplateItem {
-  id: string;
-  name: string;
-  description: string;
-  icon: React.ReactNode;
-  content: string;
-}
+import {
+  filterVaultTemplates,
+  type VaultTemplateFile,
+} from '../../utils/templatesUtils';
 
 interface TemplateModalProps {
   isOpen: boolean;
+  templates: VaultTemplateFile[];
   onClose: () => void;
-  onInsert: (content: string) => void;
+  onSelectTemplate: (template: VaultTemplateFile) => void;
 }
 
 export const TemplateModal: React.FC<TemplateModalProps> = ({
   isOpen,
+  templates,
   onClose,
-  onInsert,
+  onSelectTemplate,
 }) => {
   const t = useT();
-  const [selectedId, setSelectedId] = useState<string>('daily');
+  const [query, setQuery] = useState('');
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const activeItemRef = useRef<HTMLDivElement | null>(null);
+
+  const filteredTemplates = useMemo(
+    () => filterVaultTemplates(templates, query),
+    [templates, query]
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setQuery('');
+    setSelectedIndex(0);
+    const timer = window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 20);
+    return () => window.clearTimeout(timer);
+  }, [isOpen]);
+
+  useEffect(() => {
+    setSelectedIndex((prev) => {
+      if (filteredTemplates.length === 0) return 0;
+      return prev >= filteredTemplates.length ? 0 : prev;
+    });
+  }, [filteredTemplates.length]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleWindowKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleWindowKeyDown, true);
+    return () => window.removeEventListener('keydown', handleWindowKeyDown, true);
+  }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    activeItemRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [isOpen, selectedIndex, filteredTemplates.length]);
 
   if (!isOpen) return null;
 
-  const now = new Date();
-  const dateStr = now.toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+      return;
+    }
 
-  const templates: TemplateItem[] = [
-    {
-      id: 'daily',
-      name: t('templates.daily.name'),
-      description: t('templates.daily.description'),
-      icon: <Calendar size={18} className="text-orange-400" />,
-      content: `# Nota del Día: ${dateStr}\n\n## 🎯 Objetivos Principales\n- [ ] \n- [ ] \n\n## 📋 Tareas Pendientes\n- [ ] \n- [ ] \n\n## 📝 Notas y Reflexiones\n\n`,
-    },
-    {
-      id: 'meeting',
-      name: t('templates.meeting.name'),
-      description: t('templates.meeting.description'),
-      icon: <Users size={18} className="text-sky-400" />,
-      content: `# Reunión: [Tema de la reunión]\n**Fecha:** ${dateStr}\n**Participantes:** \n\n## 📌 Agenda / Puntos a Tratar\n1. \n2. \n\n## 💬 Discusión y Notas\n- \n\n## ✅ Acuerdos y Próximos Pasos\n- [ ] Responsable: \n`,
-    },
-    {
-      id: 'project',
-      name: t('templates.project.name'),
-      description: t('templates.project.description'),
-      icon: <Briefcase size={18} className="text-emerald-400" />,
-      content: `# Proyecto: [Nombre del Proyecto]\n**Estado:** 🟡 En progreso\n**Fecha de inicio:** ${dateStr}\n\n## 🎯 Objetivo General\n\n## 🚩 Hitos y Entregables\n- [ ] Hito 1:\n- [ ] Hito 2:\n\n## 🛠️ Recursos y Enlaces\n- \n`,
-    },
-    {
-      id: 'reading',
-      name: t('templates.reading.name'),
-      description: t('templates.reading.description'),
-      icon: <BookOpen size={18} className="text-purple-400" />,
-      content: `# Ficha: [Título del Libro o Artículo]\n**Autor:** \n**Fecha:** ${dateStr}\n**Tags:** #lectura #resumen\n\n## 💡 Resumen en una frase\n\n## 🔑 Ideas Principales\n1. \n2. \n\n## 💬 Citas Destacadas\n> \n\n## 🧠 Conclusión Personal\n`,
-    },
-  ];
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      return;
+    }
 
-  const selectedTemplate = templates.find((tpl) => tpl.id === selectedId) || templates[0];
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (filteredTemplates.length > 0) {
+        setSelectedIndex((prev) => (prev + 1) % filteredTemplates.length);
+      }
+      return;
+    }
+
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (filteredTemplates.length > 0) {
+        setSelectedIndex(
+          (prev) => (prev - 1 + filteredTemplates.length) % filteredTemplates.length
+        );
+      }
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const target = filteredTemplates[selectedIndex];
+      if (target) {
+        onSelectTemplate(target);
+      }
+    }
+  };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--background-modifier-cover)] backdrop-blur-sm animate-fadeIn"
+      className="fixed inset-0 bg-[var(--background-modifier-cover)] backdrop-blur-[2px] flex items-start justify-center pt-[14vh] z-50 select-none animate-fadeIn"
       onClick={onClose}
     >
       <div
-        className="w-[620px] max-h-[80vh] flex flex-col bg-urano-bg border border-urano-border rounded-xl shadow-2xl overflow-hidden select-none"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('templates.title')}
+        className="prompt w-[620px] max-w-[94vw] bg-urano-bg border border-urano-border rounded-xl shadow-2xl shadow-black/90 overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Modal Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-urano-border bg-urano-sidebar">
-          <div className="flex items-center gap-2">
-            <FileText size={16} className="text-orange-500" />
-            <span className="text-sm font-semibold text-urano-text">{t('templates.title')}</span>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1 text-urano-muted hover:text-urano-text rounded hover:bg-[var(--interactive-hover)] transition-colors"
-          >
-            <X size={15} />
-          </button>
+        <div className="flex items-center gap-2.5 px-4 py-3 border-b border-urano-border bg-urano-sidebar">
+          <FileText size={16} className="text-orange-500 shrink-0" />
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSelectedIndex(0);
+            }}
+            onKeyDown={handleInputKeyDown}
+            placeholder={t('templates.promptTypeTemplate')}
+            className="flex-1 text-sm text-urano-text bg-transparent outline-none placeholder:text-urano-faint font-sans"
+          />
         </div>
 
-        {/* Modal Body: Split view (Template list on left, preview on right) */}
-        <div className="flex flex-1 min-h-[340px] overflow-hidden">
-          {/* Templates List */}
-          <div className="w-1/2 border-r border-urano-border p-3 overflow-y-auto space-y-1.5">
-            {templates.map((tpl) => {
-              const isSelected = tpl.id === selectedId;
+        <div className="max-h-[340px] overflow-y-auto p-1.5 flex flex-col gap-0.5">
+          {filteredTemplates.length === 0 ? (
+            <div className="p-8 text-center text-urano-faint text-xs">
+              {t('templates.noTemplatesFound')}
+            </div>
+          ) : (
+            filteredTemplates.map((tpl, index) => {
+              const isSelected = index === selectedIndex;
+              const lastSlash = tpl.displayName.lastIndexOf('/');
+              const folderPrefix = lastSlash >= 0 ? tpl.displayName.slice(0, lastSlash) : '';
+              const shortName = lastSlash >= 0 ? tpl.displayName.slice(lastSlash + 1) : tpl.displayName;
+
               return (
                 <div
-                  key={tpl.id}
-                  onClick={() => setSelectedId(tpl.id)}
-                  className={`p-2.5 rounded-lg cursor-pointer transition-all border ${
+                  key={tpl.path}
+                  ref={isSelected ? activeItemRef : null}
+                  onMouseEnter={() => setSelectedIndex(index)}
+                  onClick={() => onSelectTemplate(tpl)}
+                  className={`flex items-center justify-between gap-3 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
                     isSelected
-                      ? 'bg-orange-500/15 border-orange-500 text-white'
-                      : 'border-transparent text-urano-text hover:bg-[var(--interactive-hover)]'
+                      ? 'bg-orange-500/15 text-urano-text'
+                      : 'text-urano-text hover:bg-[var(--interactive-hover)]'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 mb-1">
-                    {tpl.icon}
-                    <span className="text-xs font-semibold">{tpl.name}</span>
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-xs font-medium truncate">{shortName}</span>
+                    {folderPrefix && (
+                      <span className="text-[11px] text-urano-faint truncate">
+                        {folderPrefix}
+                      </span>
+                    )}
                   </div>
-                  <p className="text-[11px] text-urano-muted line-clamp-2 leading-relaxed">
-                    {tpl.description}
-                  </p>
                 </div>
               );
-            })}
-          </div>
-
-          {/* Preview Panel */}
-          <div className="w-1/2 p-4 bg-urano-sidebar flex flex-col">
-            <span className="text-[11px] font-semibold text-urano-muted uppercase tracking-wider mb-2">
-              {t('templates.preview')}
-            </span>
-            <div className="flex-1 bg-urano-sidebar border border-urano-border rounded-md p-3 font-mono text-[11px] text-urano-text whitespace-pre-wrap overflow-y-auto select-text">
-              {selectedTemplate.content}
-            </div>
-          </div>
+            })
+          )}
         </div>
 
-        {/* Modal Footer */}
-        <div className="flex items-center justify-between px-5 py-3 border-t border-urano-border bg-urano-sidebar">
-          <span className="text-[11px] text-urano-faint">
-            {t('templates.escHint')}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onClose}
-              className="px-3 py-1.5 text-xs text-urano-muted hover:text-urano-text rounded-md hover:bg-[var(--interactive-hover)] transition-colors"
-            >
-              {t('common.cancel')}
-            </button>
-            <button
-              onClick={() => {
-                onInsert(selectedTemplate.content);
-                onClose();
-              }}
-              className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium bg-orange-600 hover:bg-orange-500 text-white rounded-md transition-colors shadow-sm"
-            >
-              <Check size={13} />
-              <span>{t('templates.insert')}</span>
-            </button>
+        <div className="flex items-center justify-between px-4 py-2 border-t border-urano-border bg-urano-sidebar text-[11px] text-urano-faint">
+          <div className="flex items-center gap-4">
+            <span className="flex items-center gap-1.5">
+              <kbd className="px-1.5 py-0.5 rounded bg-urano-hover text-[10px] font-mono">↑↓</kbd>
+              <span>{t('templates.navigateHint')}</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <kbd className="px-1.5 py-0.5 rounded bg-urano-hover text-[10px] font-mono">↵</kbd>
+              <span>{t('templates.insertHint')}</span>
+            </span>
           </div>
+          <span className="flex items-center gap-1.5">
+            <kbd className="px-1.5 py-0.5 rounded bg-urano-hover text-[10px] font-mono">Esc</kbd>
+            <span>{t('templates.dismissHint')}</span>
+          </span>
         </div>
       </div>
     </div>

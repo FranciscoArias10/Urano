@@ -26,6 +26,7 @@ import {
   BookOpen,
   Code,
   History,
+  Clock,
 } from 'lucide-react';
 
 export const SettingsWindow: React.FC = () => {
@@ -176,6 +177,18 @@ export const SettingsWindow: React.FC = () => {
         id: 'templates:insert',
         name: t('commands.templates.insert'),
         icon: <Copy size={15} />,
+        action: () => {},
+      },
+      {
+        id: 'templates:insert-current-date',
+        name: t('commands.templates.insertCurrentDate'),
+        icon: <Calendar size={15} />,
+        action: () => {},
+      },
+      {
+        id: 'templates:insert-current-time',
+        name: t('commands.templates.insertCurrentTime'),
+        icon: <Clock size={15} />,
         action: () => {},
       },
       {
