@@ -60,21 +60,15 @@ const MenuItemRow: React.FC<MenuItemRowProps> = ({ item, onTrigger }) => {
         }
       }}
       onMouseDown={(e) => {
-        if (item.disabled) {
-          e.preventDefault();
-          e.stopPropagation();
-          return;
-        }
+        e.preventDefault();
+        e.stopPropagation();
+        if (item.disabled) return;
         if (hasSubmenu) {
-          e.preventDefault();
-          e.stopPropagation();
           if (rowRef.current) {
             const rect = rowRef.current.getBoundingClientRect();
             setOpensLeft(rect.right + 200 > window.innerWidth);
           }
           setIsSubmenuOpen((prev) => !prev);
-        } else {
-          onTrigger(item, e);
         }
       }}
       onClick={(e) => {
@@ -136,6 +130,7 @@ const MenuItemRow: React.FC<MenuItemRowProps> = ({ item, onTrigger }) => {
 
 export const UranoMenu: React.FC<UranoMenuProps> = ({ x, y, items, onClose, align = 'left' }) => {
   const menuRef = useRef<HTMLDivElement>(null);
+  const hasTriggeredRef = useRef(false);
   const [coords, setCoords] = useState<{ x: number; y: number }>(() => {
     const estimatedWidth = 200;
     const estimatedHeight = 180;
@@ -183,11 +178,12 @@ export const UranoMenu: React.FC<UranoMenuProps> = ({ x, y, items, onClose, alig
   const handleItemTrigger = (targetItem: MenuItemData, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (targetItem.disabled) return;
+    if (targetItem.disabled || hasTriggeredRef.current) return;
+    hasTriggeredRef.current = true;
     console.log('[Urano Menu] Ejecutando comando:', targetItem.title || 'Sin nombre');
+    onClose();
     if (targetItem.action) {
       targetItem.action();
-      onClose();
     }
   };
 
