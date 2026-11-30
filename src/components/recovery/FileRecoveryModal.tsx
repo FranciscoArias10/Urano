@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { Search, X, Copy, RotateCcw, Clock } from 'lucide-react';
-import { useSettingsStore, type FileSnapshot } from '../../stores/settingsStore';
+import {
+  useSettingsStore,
+  isSnapshotInVault,
+  type FileSnapshot,
+} from '../../stores/settingsStore';
 import { useVaultStore } from '../../stores/vaultStore';
 import { useNoticeStore } from '../common/Notice';
 import { useLocaleStore, useT } from '../../stores/localeStore';
@@ -111,33 +116,52 @@ export const FileRecoveryModal: React.FC<FileRecoveryModalProps> = ({ isOpen, on
   const t = useT();
   const locale = useLocaleStore((s) => s.locale) || 'es';
   const fileSnapshots = useSettingsStore((s) => s.fileSnapshots);
-  const { activeVault, activeFile, notesContentMap, updateNoteContent, selectFile } = useVaultStore();
+  const {
+    activeVault,
+    activeFile,
+    fileContent,
+    notesContentMap,
+    updateNoteContent,
+    selectFile,
+  } = useVaultStore();
   const showNotice = useNoticeStore((s) => s.showNotice);
 
   const [query, setQuery] = useState('');
   const [selectedPath, setSelectedPath] = useState<string>('');
   const [selectedSnapshotId, setSelectedSnapshotId] = useState<string>('');
   const [showDiff, setShowDiff] = useState(false);
+  const [diskContent, setDiskContent] = useState<{ path: string; content: string } | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const wasOpenRef = useRef(false);
+
+  const effectiveVault =
+    activeVault ||
+    useSettingsStore.getState().vaultPath ||
+    (typeof localStorage !== 'undefined' ? localStorage.getItem('urano_last_vault') : null);
 
   const filesWithSnapshots = useMemo<GroupedSnapshotFile[]>(() => {
-    const map = new Map<string, FileSnapshot[]>();
+    const map = new Map<string, { canonicalPath: string; list: FileSnapshot[] }>();
     for (const snap of fileSnapshots) {
-      const key = snap.path.replace(/\\/g, '/');
-      const existing = map.get(key) || [];
-      existing.push(snap);
-      map.set(key, existing);
+      if (effectiveVault && !isSnapshotInVault(snap.path, effectiveVault)) continue;
+      const canonicalPath = snap.path.replace(/\\/g, '/');
+      const key = canonicalPath.toLowerCase();
+      const existing = map.get(key);
+      if (existing) {
+        existing.list.push(snap);
+      } else {
+        map.set(key, { canonicalPath, list: [snap] });
+      }
     }
     const groups: GroupedSnapshotFile[] = [];
-    for (const [path, list] of map.entries()) {
+    for (const { canonicalPath: path, list } of map.values()) {
       const sorted = [...list].sort((a, b) => b.timestamp - a.timestamp);
-      const relPath = activeVault ? getRelativeVaultPath(path, activeVault) : path;
+      const relPath = effectiveVault ? getRelativeVaultPath(path, effectiveVault) : path;
       const parts = relPath.split('/');
       const fileName = parts[parts.length - 1] || path;
       groups.push({ path, relPath, fileName, snapshots: sorted });
     }
     return groups.sort((a, b) => b.snapshots[0].timestamp - a.snapshots[0].timestamp);
-  }, [fileSnapshots, activeVault]);
+  }, [fileSnapshots, effectiveVault]);
 
   const filteredFiles = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -148,7 +172,12 @@ export const FileRecoveryModal: React.FC<FileRecoveryModalProps> = ({ isOpen, on
   }, [filesWithSnapshots, query]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
     setQuery('');
     setShowDiff(false);
     const activeMatch =
@@ -178,12 +207,28 @@ export const FileRecoveryModal: React.FC<FileRecoveryModalProps> = ({ isOpen, on
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
-
   const selectedFileGroup =
     filteredFiles.find((f) => isSamePath(f.path, selectedPath)) ||
     filteredFiles[0] ||
     null;
+
+  useEffect(() => {
+    if (!isOpen || !selectedFileGroup) return;
+    const targetPath = selectedFileGroup.path;
+    let cancelled = false;
+    invoke<string>('read_file', { filePath: targetPath })
+      .then((content) => {
+        if (!cancelled) setDiskContent({ path: targetPath, content });
+      })
+      .catch(() => {
+        if (!cancelled) setDiskContent({ path: targetPath, content: '' });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, selectedFileGroup?.path]);
+
+  if (!isOpen) return null;
 
   const snapshots = selectedFileGroup?.snapshots || [];
   const selectedSnapshotIndex = Math.max(
@@ -194,17 +239,21 @@ export const FileRecoveryModal: React.FC<FileRecoveryModalProps> = ({ isOpen, on
 
   const currentNoteContent = (() => {
     if (!selectedFileGroup) return '';
+    if (activeFile && isSamePath(activeFile, selectedFileGroup.path)) {
+      return fileContent;
+    }
     for (const [k, v] of Object.entries(notesContentMap)) {
       if (isSamePath(k, selectedFileGroup.path)) return v;
+    }
+    if (diskContent && isSamePath(diskContent.path, selectedFileGroup.path)) {
+      return diskContent.content;
     }
     return '';
   })();
 
-  const comparisonSnapshot = snapshots[selectedSnapshotIndex + 1] || null;
-  const diffBaseline = comparisonSnapshot ? comparisonSnapshot.content : currentNoteContent;
   const diffLines =
     showDiff && selectedSnapshot
-      ? computeLineDiff(diffBaseline, selectedSnapshot.content)
+      ? computeLineDiff(currentNoteContent, selectedSnapshot.content)
       : [];
 
   const handleCopy = async () => {
