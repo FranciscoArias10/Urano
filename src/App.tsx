@@ -848,6 +848,18 @@ const MainApp: React.FC = () => {
     return () => window.removeEventListener('urano:refresh-tree', onRefresh);
   }, [refreshTree]);
 
+  // Periodic File Recovery snapshot ticker (recordSnapshot enforces fileRecoveryInterval internally)
+  useEffect(() => {
+    if (!activeVault || !corePlugins['file-recovery']) return;
+    const timer = window.setInterval(() => {
+      const { activeFile: curFile, fileContent: curContent } = useVaultStore.getState();
+      if (curFile && !isImagePath(curFile)) {
+        useSettingsStore.getState().recordSnapshot(curFile, curContent);
+      }
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [activeVault, corePlugins]);
+
   // Registers a file in the history of a leaf (Urano leaf history)
   const recordVisit = useCallback((tabId: string, filePath: string) => {
     if (skipHistoryRecordRef.current) {

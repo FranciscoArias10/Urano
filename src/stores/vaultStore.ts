@@ -747,7 +747,7 @@ async function flushDirtyFileToDisk(
   if (!filePath || !filePath.trim() || isImagePath(filePath)) return;
   try {
     await invoke('write_file', { filePath, content });
-    useSettingsStore.getState().recordSnapshot(filePath, content);
+    useSettingsStore.getState().recordSnapshot(filePath, content, true);
     triggerAutoSync(activeVault, vaultName);
   } catch (err) {
     console.error('Error al guardar cambios pendientes:', err);
@@ -1288,13 +1288,28 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     if (!filePath) return;
     const { activeFile, fileContent, notesContentMap } = get();
     const isActive = isSamePath(activeFile, filePath);
+    const nextMap: Record<string, string> = {};
+    let replacedKey = false;
+    for (const [k, v] of Object.entries(notesContentMap)) {
+      if (isSamePath(k, filePath)) {
+        nextMap[k] = content;
+        replacedKey = true;
+      } else {
+        nextMap[k] = v;
+      }
+    }
+    if (!replacedKey) {
+      nextMap[filePath] = content;
+    }
     set({
-      notesContentMap: { ...notesContentMap, [filePath]: content },
+      notesContentMap: nextMap,
       fileContent: isActive ? content : fileContent,
-      isDirty: isActive ? true : get().isDirty,
     });
     try {
       await invoke('write_file', { filePath, content });
+      if (isActive) {
+        set({ isDirty: false });
+      }
       useSettingsStore.getState().recordSnapshot(filePath, content);
     } catch (err) {
       console.error('Error al guardar la nota editada desde el Canvas:', err);
@@ -1948,6 +1963,17 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         }
       } catch (attErr) {
         console.warn('Error checking unlinked attachments:', attErr);
+      }
+    }
+
+    // Record a final snapshot before deleting a text document so its latest edits are recoverable
+    if (/\.(md|markdown|canvas|base)$/i.test(path)) {
+      const preDeleteContent = isSamePath(activeFile, path)
+        ? get().fileContent
+        : notesContentMap[path] ??
+          (await invoke<string>('read_file', { filePath: path }).catch(() => ''));
+      if (preDeleteContent) {
+        useSettingsStore.getState().recordSnapshot(path, preDeleteContent, true);
       }
     }
 
