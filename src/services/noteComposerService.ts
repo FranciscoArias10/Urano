@@ -111,11 +111,16 @@ export async function applyNoteComposerTemplate(
   const resolvedTemplate = resolveVaultNotePath(trimmedTemplate, vaultPath, fileTree);
   if (!resolvedTemplate) return content;
 
+  const liveVault = useVaultStore.getState();
   let templateRaw = '';
-  try {
-    templateRaw = await invoke<string>('read_file', { filePath: resolvedTemplate });
-  } catch {
-    return content;
+  if (isSamePath(liveVault.activeFile, resolvedTemplate)) {
+    templateRaw = liveVault.fileContent;
+  } else {
+    try {
+      templateRaw = await invoke<string>('read_file', { filePath: resolvedTemplate });
+    } catch {
+      return content;
+    }
   }
 
   if (!templateRaw) return content;
@@ -284,16 +289,20 @@ export function buildNoteComposerReplacement(
 
   const relNoExt = getRelativeVaultPath(targetPath, vaultPath) || targetNoteName;
   const targetMd = relNoExt.toLowerCase().endsWith('.md') ? relNoExt : `${relNoExt}.md`;
+  const encodedMd = encodeURI(targetMd).replace(
+    /[#()]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
+  );
 
   if (afterExtract === 'embed') {
     return useWikilinks
       ? `![[${targetNoteName}]]`
-      : `![${targetNoteName}](${encodeURI(targetMd)})`;
+      : `![${targetNoteName}](${encodedMd})`;
   }
 
   return useWikilinks
     ? `[[${targetNoteName}]]`
-    : `[${targetNoteName}](${encodeURI(targetMd)})`;
+    : `[${targetNoteName}](${encodedMd})`;
 }
 
 async function resolveTargetNoteDestination(params: {
