@@ -89,6 +89,7 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({ request, o
   } | null>(null);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const activeOptionRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!request) return;
@@ -169,6 +170,11 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({ request, o
       setSelectedIndex(Math.max(0, options.length - 1));
     }
   }, [options.length, selectedIndex]);
+
+  useEffect(() => {
+    if (!request || pendingMergeTarget) return;
+    activeOptionRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [request, pendingMergeTarget, selectedIndex, options.length]);
 
   useEffect(() => {
     if (!request) return;
@@ -372,6 +378,7 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({ request, o
             </button>
             <button
               type="button"
+              autoFocus
               className="setting-button mod-cta"
               disabled={isSubmitting}
               onClick={() =>
@@ -439,6 +446,7 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({ request, o
                 return (
                   <div
                     key={`__create__:${opt.newNoteName}`}
+                    ref={isSelected ? activeOptionRef : null}
                     onClick={() => handleChooseOption(opt)}
                     onMouseEnter={() => setSelectedIndex(idx)}
                     className={`suggestion-item flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer text-xs transition-colors ${
@@ -464,6 +472,7 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({ request, o
               return (
                 <div
                   key={opt.path}
+                  ref={isSelected ? activeOptionRef : null}
                   onClick={() => handleChooseOption(opt)}
                   onMouseEnter={() => setSelectedIndex(idx)}
                   className={`suggestion-item flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer text-xs transition-colors ${
