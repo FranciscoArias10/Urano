@@ -709,7 +709,32 @@ function scheduleVaultWrite(vaultPath: string | null, settings: UranoSettings): 
 
 const SNAPSHOTS_STORAGE_KEY = 'urano_file_recovery_snapshots';
 
-function sanitizeSnapshotList(raw: unknown): FileSnapshot[] {
+function normalizeVaultSnapshotRoot(vaultPath?: string | null): string {
+  return (vaultPath || '')
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/\/+/g, '/')
+    .replace(/\/+$/, '')
+    .toLowerCase();
+}
+
+function getSnapshotsStorageKey(vaultPath?: string | null): string {
+  const key = normalizeVaultSnapshotRoot(vaultPath);
+  return key ? `${SNAPSHOTS_STORAGE_KEY}:${key}` : SNAPSHOTS_STORAGE_KEY;
+}
+
+export function isSnapshotInVault(snapPath: string, vaultPath?: string | null): boolean {
+  const root = normalizeVaultSnapshotRoot(vaultPath);
+  if (!root) return true;
+  const normSnap = (snapPath || '')
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/\/+/g, '/')
+    .toLowerCase();
+  return normSnap.startsWith(`${root}/`);
+}
+
+function sanitizeSnapshotList(raw: unknown, vaultPath?: string | null): FileSnapshot[] {
   if (!Array.isArray(raw)) return [];
   const valid: FileSnapshot[] = [];
   for (const item of raw) {
@@ -723,9 +748,11 @@ function sanitizeSnapshotList(raw: unknown): FileSnapshot[] {
       typeof rec.timestamp === 'number' &&
       Number.isFinite(rec.timestamp)
     ) {
+      const normalizedPath = rec.path.replace(/\\/g, '/');
+      if (!isSnapshotInVault(normalizedPath, vaultPath)) continue;
       valid.push({
         id: rec.id,
-        path: rec.path.replace(/\\/g, '/'),
+        path: normalizedPath,
         content: rec.content,
         timestamp: rec.timestamp,
       });
@@ -740,27 +767,34 @@ function pruneExpiredSnapshots(snapshots: FileSnapshot[], historyDays: number): 
   return snapshots.filter((s) => s.timestamp >= cutoff);
 }
 
-function readLocalSnapshots(historyDays: number): FileSnapshot[] {
+function readLocalSnapshots(historyDays: number, vaultPath?: string | null): FileSnapshot[] {
   if (typeof localStorage === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(SNAPSHOTS_STORAGE_KEY);
+    const key = getSnapshotsStorageKey(vaultPath);
+    const raw =
+      localStorage.getItem(key) ??
+      (vaultPath ? localStorage.getItem(SNAPSHOTS_STORAGE_KEY) : null);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return pruneExpiredSnapshots(sanitizeSnapshotList(parsed), historyDays);
+    return pruneExpiredSnapshots(sanitizeSnapshotList(parsed, vaultPath), historyDays);
   } catch {
     return [];
   }
 }
 
-function writeLocalSnapshots(snapshots: FileSnapshot[]): void {
+function writeLocalSnapshots(snapshots: FileSnapshot[], vaultPath?: string | null): void {
   if (typeof localStorage === 'undefined') return;
+  const scoped = vaultPath
+    ? snapshots.filter((s) => isSnapshotInVault(s.path, vaultPath))
+    : snapshots;
+  const key = getSnapshotsStorageKey(vaultPath);
   try {
-    localStorage.setItem(SNAPSHOTS_STORAGE_KEY, JSON.stringify(snapshots));
+    localStorage.setItem(key, JSON.stringify(scoped));
   } catch {
     // Retry with most recent subset if storage quota is tight
     try {
-      const recent = snapshots.slice(-100);
-      localStorage.setItem(SNAPSHOTS_STORAGE_KEY, JSON.stringify(recent));
+      const recent = scoped.slice(-100);
+      localStorage.setItem(key, JSON.stringify(recent));
     } catch {
       // localStorage unavailable
     }
@@ -776,13 +810,14 @@ function scheduleSnapshotsVaultWrite(
 ): void {
   if (!vaultPath) return;
   if (snapshotsVaultWriteTimer) clearTimeout(snapshotsVaultWriteTimer);
+  const scoped = snapshots.filter((s) => isSnapshotInVault(s.path, vaultPath));
   snapshotsVaultWriteTimer = setTimeout(() => {
     snapshotsVaultWriteTimer = null;
     const configDir = getConfigFolder(settings);
     const folderPath = `${vaultPath.replace(/[\\/]+$/, '')}/${configDir}`;
     const filePath = `${folderPath}/file-recovery.json`;
     invoke('create_folder', { folderPath }).catch(() => {});
-    invoke('write_file', { filePath, content: JSON.stringify(snapshots) }).catch((err) => {
+    invoke('write_file', { filePath, content: JSON.stringify(scoped) }).catch((err) => {
       console.warn(`[Urano] No se pudo guardar ${configDir}/file-recovery.json:`, err);
     });
   }, 300);
@@ -864,7 +899,10 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   activeTabId: 'general',
   startupMs: null,
   hotkeySearchQuery: '',
-  fileSnapshots: readLocalSnapshots(initialSettings.fileRecoveryHistoryLength),
+  fileSnapshots: readLocalSnapshots(
+    initialSettings.fileRecoveryHistoryLength,
+    typeof localStorage !== 'undefined' ? localStorage.getItem('urano_last_vault') : null
+  ),
 
   openSettings: (tabId) => {
     const { settings } = get();
@@ -1198,9 +1236,15 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     if (!cleanPath) return;
     const { settings, fileSnapshots, vaultPath } = get();
     if (!settings.corePlugins['file-recovery']) return;
+    const effectiveVault =
+      vaultPath ||
+      (typeof localStorage !== 'undefined' ? localStorage.getItem('urano_last_vault') : null);
+    if (effectiveVault && !isSnapshotInVault(cleanPath, effectiveVault)) return;
 
     const historyDays = settings.fileRecoveryHistoryLength || settings.fileRecoveryHistoryDays || 7;
-    const pruned = pruneExpiredSnapshots(fileSnapshots, historyDays);
+    const pruned = pruneExpiredSnapshots(fileSnapshots, historyDays).filter((s) =>
+      isSnapshotInVault(s.path, effectiveVault)
+    );
 
     let latest: FileSnapshot | null = null;
     for (const snap of pruned) {
@@ -1228,15 +1272,18 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     };
 
     const nextSnapshots = [...pruned, newSnapshot];
-    writeLocalSnapshots(nextSnapshots);
-    scheduleSnapshotsVaultWrite(vaultPath, settings, nextSnapshots);
+    writeLocalSnapshots(nextSnapshots, effectiveVault);
+    scheduleSnapshotsVaultWrite(effectiveVault, settings, nextSnapshots);
     set({ fileSnapshots: nextSnapshots });
   },
 
   clearAllSnapshots: () => {
     const { vaultPath, settings } = get();
-    writeLocalSnapshots([]);
-    scheduleSnapshotsVaultWrite(vaultPath, settings, []);
+    const effectiveVault =
+      vaultPath ||
+      (typeof localStorage !== 'undefined' ? localStorage.getItem('urano_last_vault') : null);
+    writeLocalSnapshots([], effectiveVault);
+    scheduleSnapshotsVaultWrite(effectiveVault, settings, []);
     set({ fileSnapshots: [] });
   },
 
@@ -1296,29 +1343,26 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       }).catch(() => {});
     }
 
-    // Load and merge persisted file recovery snapshots from vault cache
+    // Load and merge persisted file recovery snapshots scoped strictly to this vault
     const effectiveConfigDir = getConfigFolder(loadedSettings);
     const recoveryFilePath = `${vaultPath.replace(/[\\/]+$/, '')}/${effectiveConfigDir}/file-recovery.json`;
     const historyDays =
       loadedSettings.fileRecoveryHistoryLength || loadedSettings.fileRecoveryHistoryDays || 7;
+    const localSnaps = readLocalSnapshots(historyDays, vaultPath);
     try {
       const recoveryRaw = await invoke<string>('read_file', { filePath: recoveryFilePath });
-      const vaultSnaps = sanitizeSnapshotList(JSON.parse(recoveryRaw));
-      const localSnaps = get().fileSnapshots;
+      const vaultSnaps = sanitizeSnapshotList(JSON.parse(recoveryRaw), vaultPath);
       const byId = new Map<string, FileSnapshot>();
       for (const s of localSnaps) byId.set(s.id, s);
       for (const s of vaultSnaps) byId.set(s.id, s);
       const combined = pruneExpiredSnapshots(Array.from(byId.values()), historyDays).sort(
         (a, b) => a.timestamp - b.timestamp
       );
-      writeLocalSnapshots(combined);
+      writeLocalSnapshots(combined, vaultPath);
       set({ fileSnapshots: combined });
     } catch {
-      const prunedLocal = pruneExpiredSnapshots(get().fileSnapshots, historyDays);
-      if (prunedLocal.length !== get().fileSnapshots.length) {
-        writeLocalSnapshots(prunedLocal);
-        set({ fileSnapshots: prunedLocal });
-      }
+      writeLocalSnapshots(localSnaps, vaultPath);
+      set({ fileSnapshots: localSnaps });
     }
   },
 
@@ -1352,12 +1396,18 @@ if (typeof window !== 'undefined') {
       } catch (err) {
         console.error('Error syncing settings from storage event:', err);
       }
-    } else if (event.key === SNAPSHOTS_STORAGE_KEY) {
+    } else if (
+      event.key === getSnapshotsStorageKey(useSettingsStore.getState().vaultPath)
+    ) {
       try {
+        const activeVaultPath = useSettingsStore.getState().vaultPath;
         const historyDays =
           useSettingsStore.getState().settings.fileRecoveryHistoryLength || 7;
         const nextSnaps = event.newValue
-          ? pruneExpiredSnapshots(sanitizeSnapshotList(JSON.parse(event.newValue)), historyDays)
+          ? pruneExpiredSnapshots(
+              sanitizeSnapshotList(JSON.parse(event.newValue), activeVaultPath),
+              historyDays
+            )
           : [];
         useSettingsStore.setState({ fileSnapshots: nextSnaps });
       } catch {
