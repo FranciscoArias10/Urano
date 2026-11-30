@@ -2186,6 +2186,7 @@ export const Editor: React.FC<EditorProps> = ({
             const newDoc = activeView.state.doc.toString();
             lastDispatchedDocRef.current = newDoc;
             updateContent(newDoc);
+            void saveCurrentFile();
             activeView.focus();
           },
         },
