@@ -1189,10 +1189,18 @@ const MainApp: React.FC = () => {
         return;
       }
 
-      // Check remaining palette commands dynamically
-      const matched = paletteCommandsRef.current.find((cmd) =>
-        isCommandTriggered(e, cmd.id, customHotkeys)
-      );
+      // Check remaining palette commands dynamically (avoid firing editor formatting shortcuts inside non-editor inputs)
+      const isNonEditorInput = Boolean(isInput && !target?.closest('.cm-editor'));
+      const matched = paletteCommandsRef.current.find((cmd) => {
+        if (
+          isNonEditorInput &&
+          cmd.id.startsWith('editor:') &&
+          cmd.id !== 'editor:save-file'
+        ) {
+          return false;
+        }
+        return isCommandTriggered(e, cmd.id, customHotkeys);
+      });
       if (matched && matched.action) {
         e.preventDefault();
         matched.action();
@@ -2150,7 +2158,6 @@ const MainApp: React.FC = () => {
     {
       id: 'workspace:toggle-left-sidebar',
       name: t('commands.workspace.toggleLeftSidebar'),
-      shortcut: 'Ctrl+B',
       icon: <PanelLeft size={15} />,
       action: () => setShowLeftSidebar((prev) => !prev),
     },
@@ -2678,7 +2685,7 @@ const MainApp: React.FC = () => {
 
           {/* Toggle sidebar button if sidebar is currently collapsed */}
           {!showLeftSidebar && (
-            <Tooltip content={t('app.ribbon.showSidebar')} shortcut="Ctrl+B" position="right">
+            <Tooltip content={t('app.ribbon.showSidebar')} position="right">
               <button
                 onClick={() => setShowLeftSidebar(true)}
                 className="side-dock-ribbon-action text-urano-muted hover:text-urano-text"
@@ -2719,7 +2726,7 @@ const MainApp: React.FC = () => {
             {/* A. Fila Superior del Panel Izquierdo (4 botones) */}
             <div className="h-10 px-2.5 border-b border-urano-border flex items-center justify-between bg-urano-sidebar shrink-0">
               {/* 1. Botón "Toggle Left Sidebar" */}
-              <Tooltip content={t('app.ribbon.hideSidebar')} shortcut="Ctrl+B" position="bottom">
+              <Tooltip content={t('app.ribbon.hideSidebar')} position="bottom">
                 <button
                   onClick={() => setShowLeftSidebar(false)}
                   className="clickable-icon nav-action-button p-1 rounded"

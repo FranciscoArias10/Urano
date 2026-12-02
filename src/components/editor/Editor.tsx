@@ -719,27 +719,6 @@ export const Editor: React.FC<EditorProps> = ({
           },
           ...defaultKeymap,
           ...historyKeymap,
-          {
-            key: 'Mod-s',
-            run: () => {
-              saveCurrentFile();
-              return true;
-            },
-          },
-          {
-            key: 'Mod-b',
-            run: () => {
-              toggleInlineFormatting('**', '__');
-              return true;
-            },
-          },
-          {
-            key: 'Mod-i',
-            run: () => {
-              toggleInlineFormatting('*', '_');
-              return true;
-            },
-          },
         ]),
         markdown({ codeLanguages: languages }),
         uranoTheme,
