@@ -67,7 +67,7 @@ import { SyncLogsModal } from './components/sync/SyncLogsModal';
 import { SettingsModal } from './components/settings/SettingsModal';
 import { SettingsWindow } from './components/settings/SettingsWindow';
 import { useSettingsStore, URANO_ACCENT } from './stores/settingsStore';
-import { applyBaseTheme } from './services/themeService';
+import { applyBaseTheme, themeService } from './services/themeService';
 import { useLocaleStore, LOCALES_DIR_RELATIVE, useT } from './stores/localeStore';
 import { LocalAdapter, GoogleDriveAdapter, setStorageAdapter } from './services/storageAdapter';
 import { UranoLogo } from './components/common/UranoLogo';
@@ -427,12 +427,13 @@ const MainApp: React.FC = () => {
   // Apply Appearance / Editor settings to the document (CSS variables, zoom, theme)
   useEffect(() => {
     const root = document.documentElement;
-    const accent = settings.accentColor || URANO_ACCENT;
-    root.style.setProperty('--interactive-accent', accent);
-    root.style.setProperty('--text-accent', accent);
-    root.style.setProperty('--interactive-accent-hover', accent);
-    root.style.setProperty('--background-modifier-border-hover', `${accent}59`);
-    root.style.setProperty('--background-modifier-active-hover', `${accent}26`);
+    themeService.applyAccent(settings.accentColor || URANO_ACCENT);
+    themeService.applyFonts({
+      interfaceFont: settings.interfaceFontFamily,
+      textFont: settings.textFontFamily,
+      monoFont: settings.monospaceFontFamily,
+      fontSize: settings.baseFontSize,
+    });
     root.style.setProperty('--editor-font-size', `${settings.editorFontSize}px`);
     root.style.setProperty('--file-line-width', settings.readableLineLength ? '700px' : '100%');
     root.style.setProperty('--editor-tab-size', String(settings.tabSize));
@@ -444,6 +445,13 @@ const MainApp: React.FC = () => {
     // `lang` / `dir` del documento los gestiona el motor i18n (locales/i18n.ts)
     applyBaseTheme(settings.theme);
   }, [settings]);
+
+  // Restore active custom theme & CSS snippets on startup, vault switch, or setting updates
+  useEffect(() => {
+    const vault = activeVault || '';
+    void themeService.applyThemeByName(vault, settings.cssTheme || '');
+    void themeService.applySnippets(vault, settings.enabledCssSnippets || []);
+  }, [activeVault, settings.cssTheme, settings.enabledCssSnippets]);
 
   // Window title computed 1:1 with Urano: "<active_note> - <vault_name> - Urano"
   const mainWindowTitle = useMemo(() => {

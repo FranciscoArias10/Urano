@@ -115,6 +115,7 @@ export const CommunityThemesModal: React.FC<CommunityThemesModalProps> = ({
       await themeService.applyThemeByName(vaultPath, th.name);
 
       showNotice(`${t('appearance.installed')}: ${th.name}`);
+      window.dispatchEvent(new CustomEvent('urano:themes-changed'));
       onThemeInstalled?.(th.name);
     } catch (err: unknown) {
       console.error('Error al instalar tema:', err);
