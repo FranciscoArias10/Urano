@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 use tiny_http::{Header, Response, Server};
 use url::Url;
@@ -211,6 +211,14 @@ pub fn load_dotenv() {
 /// Reads `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`: first the process environment and,
 /// only if missing, the manual `.env` / `../.env` lookup. This keeps `tauri dev`
 /// (`cwd = src-tauri/`) and release builds working with the same project-root `.env`.
+fn build_http_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| format!("No se pudo inicializar el cliente HTTP: {}", e))
+}
+
 fn env_or_dotenv(key: &str) -> Option<String> {
     if let Ok(value) = std::env::var(key) {
         let value = value.trim();
@@ -226,9 +234,7 @@ fn env_or_dotenv(key: &str) -> Option<String> {
         for raw_line in content.lines() {
             if let Some((found_key, value)) = parse_dotenv_line(raw_line) {
                 if found_key == key && !value.trim().is_empty() {
-                    let value = value.trim().to_string();
-                    std::env::set_var(key, &value);
-                    return Some(value);
+                    return Some(value.trim().to_string());
                 }
             }
         }
@@ -365,15 +371,34 @@ fn oauth_result_page(success: bool, error: Option<&str>) -> String {
    Helper Functions (Paths & Credentials)
    ============================================================================ */
 
+fn get_home_fallback_dir() -> PathBuf {
+    std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| std::env::temp_dir())
+}
+
+fn get_legacy_tokens_path() -> PathBuf {
+    get_home_fallback_dir()
+        .join(".config")
+        .join("urano")
+        .join("tokens.json")
+}
+
 fn get_app_data_dir(app: &AppHandle) -> PathBuf {
     if let Ok(dir) = app.path().app_data_dir() {
         let _ = fs::create_dir_all(&dir);
         return dir;
     }
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    let dir = PathBuf::from(home).join(".config").join("urano");
+    let dir = get_home_fallback_dir().join(".config").join("urano");
     let _ = fs::create_dir_all(&dir);
     dir
+}
+
+fn generate_oauth_state() -> String {
+    let mut random_bytes = [0u8; 32];
+    rand::thread_rng().fill_bytes(&mut random_bytes);
+    URL_SAFE_NO_PAD.encode(random_bytes)
 }
 
 fn get_auth_file_path(app: &AppHandle) -> PathBuf {
@@ -513,13 +538,9 @@ fn is_auth_error(error: &str) -> bool {
 async fn ensure_valid_token_impl(app: &AppHandle, force_refresh: bool) -> Result<String, String> {
     let auth_path = get_auth_file_path(app);
     if !auth_path.exists() {
-        // Fallback: check ~/.config/urano/tokens.json legacy path
-        let legacy_path = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".to_string()))
-            .join(".config")
-            .join("urano")
-            .join("tokens.json");
-        if legacy_path.exists() {
-            if let Ok(content) = fs::read_to_string(&legacy_path) {
+        let legacy_path = get_legacy_tokens_path();
+        if let Ok(content) = fs::read_to_string(&legacy_path) {
+            if serde_json::from_str::<StoredTokens>(&content).is_ok() {
                 let _ = fs::write(&auth_path, content);
             }
         }
@@ -562,14 +583,14 @@ async fn ensure_valid_token_impl(app: &AppHandle, force_refresh: bool) -> Result
     // back to the environment / project-root .env.
     if stored.client_id.trim().is_empty() || stored.client_secret.trim().is_empty() {
         let (client_id, client_secret) = resolve_credentials();
-    if client_id.trim().is_empty() || client_secret.trim().is_empty() {
-        return Err("Credenciales de Google OAuth no configuradas. Por favor configura GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en .env".to_string());
-    }
+        if client_id.trim().is_empty() || client_secret.trim().is_empty() {
+            return Err("Credenciales de Google OAuth no configuradas. Por favor configura GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en .env".to_string());
+        }
         stored.client_id = client_id;
         stored.client_secret = client_secret;
     }
 
-    let client = reqwest::Client::new();
+    let client = build_http_client()?;
     let resp = client
         .post("https://oauth2.googleapis.com/token")
         .form(&[
@@ -604,7 +625,7 @@ async fn ensure_valid_token_impl(app: &AppHandle, force_refresh: bool) -> Result
         err
     })?;
     stored.access_token = ref_data.access_token.clone();
-    stored.expires_at = now + ref_data.expires_in - 60;
+    stored.expires_at = now + ref_data.expires_in;
 
     let _ = fs::write(
         &auth_path,
@@ -1087,6 +1108,7 @@ pub async fn google_oauth_login(app: AppHandle) -> Result<GoogleUserProfile, Str
         return Err("Credenciales de Google OAuth no configuradas. Por favor configura GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en .env".to_string());
     }
     let (verifier, challenge) = generate_pkce();
+    let expected_state = generate_oauth_state();
 
     let server = Server::http("127.0.0.1:0").map_err(|e| e.to_string())?;
     let port = server
@@ -1099,11 +1121,12 @@ pub async fn google_oauth_login(app: AppHandle) -> Result<GoogleUserProfile, Str
     let scope = "https://www.googleapis.com/auth/drive.file openid email profile";
 
     let auth_url = format!(
-        "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type=code&scope={}&code_challenge={}&code_challenge_method=S256&access_type=offline&prompt=consent",
+        "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type=code&scope={}&code_challenge={}&code_challenge_method=S256&state={}&access_type=offline&prompt=consent",
         urlencoding::encode(&client_id),
         urlencoding::encode(&redirect_uri),
         urlencoding::encode(scope),
-        challenge
+        challenge,
+        urlencoding::encode(&expected_state)
     );
 
     if let Err(e) = open::that(&auth_url) {
@@ -1112,51 +1135,85 @@ pub async fn google_oauth_login(app: AppHandle) -> Result<GoogleUserProfile, Str
 
     /// Give the user up to five minutes to finish the consent screen before freeing the port.
     const OAUTH_TIMEOUT_SECS: u64 = 300;
+    let state_for_thread = expected_state.clone();
 
     let auth_code = tokio::task::spawn_blocking(move || -> Result<String, String> {
-        let request = server
-            .recv_timeout(Duration::from_secs(OAUTH_TIMEOUT_SECS))
-            .map_err(|e| e.to_string())?
-            .ok_or_else(|| {
-                "Tiempo de espera agotado: no se completó el inicio de sesión en el navegador."
-                    .to_string()
-            })?;
-        let url_str = format!("http://127.0.0.1{}", request.url());
-        let parsed_url = Url::parse(&url_str).map_err(|e| e.to_string())?;
-
-        let mut code: Option<String> = None;
-        let mut oauth_error: Option<String> = None;
-        for (k, v) in parsed_url.query_pairs() {
-            match k.as_ref() {
-                "code" => code = Some(v.to_string()),
-                "error" => oauth_error = Some(v.to_string()),
-                _ => {}
+        let deadline = Instant::now() + Duration::from_secs(OAUTH_TIMEOUT_SECS);
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(
+                    "Tiempo de espera agotado: no se completó el inicio de sesión en el navegador."
+                        .to_string(),
+                );
             }
+
+            let request = server
+                .recv_timeout(remaining)
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| {
+                    "Tiempo de espera agotado: no se completó el inicio de sesión en el navegador."
+                        .to_string()
+                })?;
+
+            let url_str = format!("http://127.0.0.1{}", request.url());
+            let parsed_url = match Url::parse(&url_str) {
+                Ok(u) => u,
+                Err(_) => {
+                    let _ = request.respond(Response::from_string("Bad Request").with_status_code(400));
+                    continue;
+                }
+            };
+
+            // Ignore unrelated browser probes (e.g. /favicon.ico, preconnect) and keep listening.
+            if parsed_url.path() != "/callback" {
+                let _ = request.respond(Response::from_string("Not Found").with_status_code(404));
+                continue;
+            }
+
+            let mut code: Option<String> = None;
+            let mut returned_state: Option<String> = None;
+            let mut oauth_error: Option<String> = None;
+            for (k, v) in parsed_url.query_pairs() {
+                match k.as_ref() {
+                    "code" => code = Some(v.to_string()),
+                    "state" => returned_state = Some(v.to_string()),
+                    "error" => oauth_error = Some(v.to_string()),
+                    _ => {}
+                }
+            }
+
+            let (html, result) = if returned_state.as_deref() != Some(state_for_thread.as_str()) {
+                (
+                    oauth_result_page(false, Some("invalid_state")),
+                    Err("Estado OAuth inválido (posible CSRF). Intenta iniciar sesión nuevamente.".to_string()),
+                )
+            } else {
+                match (code, oauth_error) {
+                    (Some(c), _) => (oauth_result_page(true, None), Ok(c)),
+                    (None, Some(e)) => (
+                        oauth_result_page(false, Some(&e)),
+                        Err(format!("Google rechazó el inicio de sesión: {}", e)),
+                    ),
+                    (None, None) => (
+                        oauth_result_page(false, None),
+                        Err("No se encontró el parámetro 'code' en la respuesta de Google".to_string()),
+                    ),
+                }
+            };
+
+            let response = Response::from_string(html).with_header(
+                Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..]).unwrap(),
+            );
+            let _ = request.respond(response);
+
+            return result;
         }
-
-        let (html, result) = match (code, oauth_error) {
-            (Some(c), _) => (oauth_result_page(true, None), Ok(c)),
-            (None, Some(e)) => (
-                oauth_result_page(false, Some(&e)),
-                Err(format!("Google rechazó el inicio de sesión: {}", e)),
-            ),
-            (None, None) => (
-                oauth_result_page(false, None),
-                Err("No se encontró el parámetro 'code' en la respuesta de Google".to_string()),
-            ),
-        };
-
-        let response = Response::from_string(html).with_header(
-            Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..]).unwrap(),
-        );
-        let _ = request.respond(response);
-
-        result
     })
     .await
     .map_err(|e| e.to_string())??;
 
-    let client = reqwest::Client::new();
+    let client = build_http_client()?;
     let resp = client
         .post("https://oauth2.googleapis.com/token")
         .form(&[
@@ -1195,6 +1252,10 @@ pub async fn google_oauth_login(app: AppHandle) -> Result<GoogleUserProfile, Str
         .await
         .map_err(|e| format!("Error obteniendo perfil: {}", e))?;
 
+    if !user_resp.status().is_success() {
+        return Err(response_error("Error obteniendo perfil de Google", user_resp).await);
+    }
+
     #[derive(Deserialize)]
     struct RawUser {
         email: String,
@@ -1213,7 +1274,7 @@ pub async fn google_oauth_login(app: AppHandle) -> Result<GoogleUserProfile, Str
         picture: raw.picture,
     };
 
-    let expires_at = Utc::now().timestamp() + token_data.expires_in - 60;
+    let expires_at = Utc::now().timestamp() + token_data.expires_in;
     let stored = StoredTokens {
         access_token: token_data.access_token,
         refresh_token: token_data.refresh_token,
@@ -1224,29 +1285,31 @@ pub async fn google_oauth_login(app: AppHandle) -> Result<GoogleUserProfile, Str
     };
 
     let auth_path = get_auth_file_path(&app);
-    let _ = fs::write(
+    fs::write(
         &auth_path,
         serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())?,
-    );
+    )
+    .map_err(|e| format!("No se pudo guardar la sesión de Google: {}", e))?;
 
     Ok(profile)
 }
 
 #[tauri::command]
 pub async fn google_check_auth(app: AppHandle) -> Result<Option<GoogleUserProfile>, String> {
+    let auth_path = get_auth_file_path(&app);
+    let cached_user = fs::read_to_string(&auth_path)
+        .ok()
+        .and_then(|c| serde_json::from_str::<StoredTokens>(&c).ok())
+        .and_then(|s| s.user);
+
     match ensure_valid_token(&app).await {
         Ok(token) => {
-            let auth_path = get_auth_file_path(&app);
-            if let Ok(content) = fs::read_to_string(&auth_path) {
-                if let Ok(stored) = serde_json::from_str::<StoredTokens>(&content) {
-                    if let Some(user) = stored.user {
-                        return Ok(Some(user));
-                    }
-                }
+            if let Some(user) = cached_user {
+                return Ok(Some(user));
             }
 
             // Fetch live profile if missing
-            let client = reqwest::Client::new();
+            let client = build_http_client()?;
             if let Ok(resp) = client
                 .get("https://www.googleapis.com/oauth2/v2/userinfo")
                 .bearer_auth(token)
@@ -1272,7 +1335,18 @@ pub async fn google_check_auth(app: AppHandle) -> Result<Option<GoogleUserProfil
             }
             Ok(None)
         }
-        Err(_) => Ok(None),
+        Err(err) => {
+            // Preserve cached profile when offline/transient error so the user isn't logged out.
+            let is_transient = err.contains("Error contactando servidor de Google")
+                || err.contains("(HTTP 5")
+                || err.contains("(HTTP 429)");
+            if is_transient {
+                if let Some(user) = cached_user {
+                    return Ok(Some(user));
+                }
+            }
+            Ok(None)
+        }
     }
 }
 
@@ -1281,6 +1355,10 @@ pub async fn google_logout(app: AppHandle) -> Result<(), String> {
     let auth_path = get_auth_file_path(&app);
     if auth_path.exists() {
         let _ = fs::remove_file(auth_path);
+    }
+    let legacy_path = get_legacy_tokens_path();
+    if legacy_path.exists() {
+        let _ = fs::remove_file(legacy_path);
     }
     Ok(())
 }
@@ -1294,7 +1372,7 @@ async fn list_remote_drive_vaults_impl(
     } else {
         ensure_valid_token(app).await?
     };
-    let client = reqwest::Client::new();
+    let client = build_http_client()?;
 
     let root_vaults_id =
         find_or_create_remote_folder(&client, &token, ROOT_FOLDER_NAME, None).await?;
@@ -1616,7 +1694,7 @@ async fn sync_vault_with_drive_impl(
     } else {
         ensure_valid_token(&app).await?
     };
-    let client = reqwest::Client::new();
+    let client = build_http_client()?;
     let v_path = Path::new(&vault_path);
 
     if !v_path.is_dir() {
@@ -1929,7 +2007,7 @@ pub async fn download_remote_vault(
     local_dest_path: String,
 ) -> Result<SyncSummary, String> {
     let token = ensure_valid_token(&app).await?;
-    let client = reqwest::Client::new();
+    let client = build_http_client()?;
     let dest_dir = Path::new(&local_dest_path);
 
     fs::create_dir_all(dest_dir).map_err(|e| e.to_string())?;
