@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 use tiny_http::{Header, Response, Server};
@@ -243,28 +244,107 @@ fn env_or_dotenv(key: &str) -> Option<String> {
 }
 
 
-/// Moves a local file to `<vault>/.urano/trash/<rel_path>` instead of deleting it outright.
-fn move_to_local_trash(vault_path: &Path, rel_path: &str, abs_path: &Path) {
-    let dest = vault_path.join(".urano").join("trash").join(rel_path);
-    if let Some(parent) = dest.parent() {
-        let _ = fs::create_dir_all(parent);
+/// Global lock preventing concurrent sync / download passes from racing on the manifest
+/// or creating duplicate files in Google Drive.
+static DRIVE_SYNC_LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+
+fn drive_sync_lock() -> &'static tokio::sync::Mutex<()> {
+    DRIVE_SYNC_LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
+}
+
+const WINDOWS_RESERVED_NAMES: &[&str] = &[
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
+/// Sanitizes a single path segment coming from Google Drive so it cannot traverse outside the
+/// vault or fail to write on Windows filesystems. Returns `None` for unsafe/empty segments.
+fn sanitize_remote_segment(name: &str) -> Option<String> {
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains('\0')
+    {
+        return None;
     }
-    if fs::rename(abs_path, &dest).is_err() {
-        if fs::copy(abs_path, &dest).is_ok() {
-            if let Err(err) = fs::remove_file(abs_path) {
-                eprintln!(
-                    "[Drive Sync Error] No se pudo borrar {} tras moverlo a la papelera: {}",
-                    abs_path.display(),
-                    err
-                );
+
+    let cleaned: String = name
+        .chars()
+        .map(|c| {
+            if matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*') || c.is_control() {
+                '_'
+            } else {
+                c
             }
-        } else {
-            eprintln!(
-                "[Drive Sync Error] No se pudo mover {} a la papelera local",
-                abs_path.display()
-            );
+        })
+        .collect();
+
+    let trimmed = cleaned.trim_end_matches([' ', '.']);
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+        return None;
+    }
+
+    let stem = trimmed.split('.').next().unwrap_or(trimmed).to_ascii_uppercase();
+    if WINDOWS_RESERVED_NAMES.contains(&stem.as_str()) {
+        Some(format!("_{}", trimmed))
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+/// Joins a `/`-separated relative path onto `vault_root`, refusing traversal, absolute paths,
+/// or anything that escapes `vault_root` (Zip-Slip guard).
+fn safe_vault_join(vault_root: &Path, rel_path: &str) -> Result<PathBuf, String> {
+    if rel_path.is_empty() || rel_path.contains('\0') || rel_path.contains('\\') {
+        return Err(format!("Ruta relativa inválida en sincronización: {}", rel_path));
+    }
+    let mut joined = vault_root.to_path_buf();
+    let mut pushed = 0usize;
+    for comp in Path::new(rel_path).components() {
+        match comp {
+            Component::Normal(seg) => {
+                let seg_str = seg.to_string_lossy();
+                if seg_str.is_empty() || seg_str == "." || seg_str == ".." {
+                    return Err(format!("Ruta insegura detectada: {}", rel_path));
+                }
+                joined.push(seg);
+                pushed += 1;
+            }
+            _ => return Err(format!("Ruta fuera de la bóveda bloqueada: {}", rel_path)),
         }
     }
+    if pushed == 0 || !joined.starts_with(vault_root) || joined == vault_root {
+        return Err(format!("Ruta fuera de la bóveda bloqueada: {}", rel_path));
+    }
+    Ok(joined)
+}
+
+/// Moves a local file to `<vault>/.urano/trash/<rel_path>` instead of deleting it outright.
+fn move_to_local_trash(vault_path: &Path, rel_path: &str, abs_path: &Path) -> Result<(), String> {
+    let trash_root = vault_path.join(".urano").join("trash");
+    let dest = safe_vault_join(&trash_root, rel_path)?;
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("No se pudo crear carpeta de papelera: {}", e))?;
+    }
+    if fs::rename(abs_path, &dest).is_ok() {
+        return Ok(());
+    }
+    fs::copy(abs_path, &dest).map_err(|e| {
+        format!(
+            "No se pudo copiar {} a la papelera local: {}",
+            abs_path.display(),
+            e
+        )
+    })?;
+    fs::remove_file(abs_path).map_err(|e| {
+        format!(
+            "No se pudo eliminar {} tras moverlo a la papelera local: {}",
+            abs_path.display(),
+            e
+        )
+    })
 }
 
 /// `notes/Idea.md` → `notes/Idea (Conflicto 2026-11-03_10-15).md`, keeping the extension.
@@ -658,9 +738,10 @@ async fn find_or_create_remote_folder(
     folder_name: &str,
     parent_id: Option<&str>,
 ) -> Result<String, String> {
+    let escaped_name = folder_name.replace('\\', "\\\\").replace('\'', "\\'");
     let mut query = format!(
         "name = '{}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
-        folder_name.replace('\'', "\\'")
+        escaped_name
     );
     if let Some(parent) = parent_id {
         query.push_str(&format!(" and '{}' in parents", parent));
@@ -816,11 +897,19 @@ async fn list_all_remote_items_recursive(
 ) -> Result<(), String> {
     let children = list_folder_children(client, token, folder_id).await?;
     for child in children {
-        let child_rel_path = if current_rel_prefix.is_empty() {
-            child.name.clone()
-        } else {
-            format!("{}/{}", current_rel_prefix, child.name)
+        let Some(safe_name) = sanitize_remote_segment(&child.name) else {
+            log::warn!("Nombre remoto inseguro omitido en Drive: {:?}", child.name);
+            continue;
         };
+        let child_rel_path = if current_rel_prefix.is_empty() {
+            safe_name
+        } else {
+            format!("{}/{}", current_rel_prefix, safe_name)
+        };
+
+        if should_ignore_rel_path(&child_rel_path) {
+            continue;
+        }
 
         if child.mime_type == "application/vnd.google-apps.folder" {
             folder_map.insert(child_rel_path.clone(), child.id.clone());
@@ -833,6 +922,9 @@ async fn list_all_remote_items_recursive(
                 folder_map,
             ))
             .await?;
+        } else if child.mime_type.starts_with("application/vnd.google-apps.") {
+            // Native Google Docs/Sheets/Shortcuts have no raw `alt=media` binary stream.
+            continue;
         } else {
             result_map.insert(child_rel_path, child);
         }
@@ -966,7 +1058,14 @@ async fn upload_new_file(
     content: &[u8],
 ) -> Result<DriveItem, String> {
     let created = create_file_record(client, token, name, parent_id, mime_type).await?;
-    upload_file_content(client, token, &created.id, content).await
+    match upload_file_content(client, token, &created.id, content).await {
+        Ok(item) => Ok(item),
+        Err(err) => {
+            // Clean up the 0-byte orphan created in step 1 so retries do not leave duplicates.
+            let _ = trash_remote_file(client, token, &created.id).await;
+            Err(err)
+        }
+    }
 }
 
 /// `PATCH .../upload/drive/v3/files/{id}?uploadType=media` — replaces the content of an
@@ -1423,13 +1522,13 @@ pub async fn list_remote_drive_vaults(app: AppHandle) -> Result<Vec<RemoteVaultI
 #[derive(Debug)]
 enum PlannedOp {
     /// New local file (or edited after being deleted remotely): create it in Drive.
-    UploadNew { rel: String, abs: PathBuf, hash: String, mtime: i64 },
+    UploadNew { rel: String, abs: PathBuf, mtime: i64 },
     /// Edited locally, untouched remotely: replace the Drive content (PATCH).
-    UpdateRemote { rel: String, abs: PathBuf, hash: String, mtime: i64, file_id: String },
+    UpdateRemote { rel: String, abs: PathBuf, mtime: i64, file_id: String },
     /// Edited remotely or created on another device: download into the vault.
     Download { rel: String, file_id: String, remote_hash: String },
     /// Edited on both sides: keep the remote copy as "(Conflicto …)" and push the local one.
-    Conflict { rel: String, abs: PathBuf, hash: String, mtime: i64, file_id: String },
+    Conflict { rel: String, abs: PathBuf, mtime: i64, file_id: String },
     /// Deleted on another device while untouched here: move the local copy to `.urano/trash`.
     LocalTrash { rel: String, abs: PathBuf },
     /// Deleted locally: move the Drive file to the trash.
@@ -1463,12 +1562,14 @@ struct LocalFile {
 }
 
 /// Recursively scans the vault: every regular file (`.md`, `.canvas`, images, …) keyed by its
-/// `/`-separated relative path, plus every directory so the Drive tree mirrors it. Hidden
-/// entries other than `.urano`, `.git`, `node_modules`, the sync manifest and `.urano/trash`
-/// are skipped (see `should_ignore_rel_path`).
-fn scan_local_vault(v_path: &Path) -> (HashMap<String, LocalFile>, Vec<String>) {
+/// `/`-separated relative path, every directory so the Drive tree mirrors it, and any existing
+/// files that could not be read (e.g. locked on Windows) so sync never mistakes them for local
+/// deletions. Hidden entries other than `.urano`, `.git`, `node_modules`, the sync manifest and
+/// `.urano/trash` are skipped (see `should_ignore_rel_path`).
+fn scan_local_vault(v_path: &Path) -> (HashMap<String, LocalFile>, Vec<String>, HashSet<String>) {
     let mut files: HashMap<String, LocalFile> = HashMap::new();
     let mut dirs: Vec<String> = Vec::new();
+    let mut unreadable_files: HashSet<String> = HashSet::new();
 
     let walker = WalkDir::new(v_path)
         .follow_links(false)
@@ -1511,6 +1612,7 @@ fn scan_local_vault(v_path: &Path) -> (HashMap<String, LocalFile>, Vec<String>) 
                 p.display()
             );
             log::warn!("No se pudo leer {} para sincronizar", p.display());
+            unreadable_files.insert(rel_str);
             continue;
         };
         let hash = compute_md5(&bytes);
@@ -1526,12 +1628,13 @@ fn scan_local_vault(v_path: &Path) -> (HashMap<String, LocalFile>, Vec<String>) 
 
     // Parents before children so `ensure_remote_folder` creates them in order.
     dirs.sort_by(|a, b| a.matches('/').count().cmp(&b.matches('/').count()).then(a.cmp(b)));
-    (files, dirs)
+    (files, dirs, unreadable_files)
 }
 
 fn plan_sync(
     local_files: &HashMap<String, LocalFile>,
     remote_files: &HashMap<String, DriveItem>,
+    unreadable_files: &HashSet<String>,
     manifest: &mut DriveSyncManifest,
 ) -> Vec<PlannedOp> {
     let mut ops: Vec<PlannedOp> = Vec::new();
@@ -1549,7 +1652,6 @@ fn plan_sync(
             (None, None) => ops.push(PlannedOp::UploadNew {
                 rel: rel_path.clone(),
                 abs: local.abs.clone(),
-                hash: local.hash.clone(),
                 mtime: local.mtime,
             }),
 
@@ -1563,7 +1665,6 @@ fn plan_sync(
                     ops.push(PlannedOp::Conflict {
                         rel: rel_path.clone(),
                         abs: local.abs.clone(),
-                        hash: local.hash.clone(),
                         mtime: local.mtime,
                         file_id: r_file.id.clone(),
                     });
@@ -1571,7 +1672,6 @@ fn plan_sync(
                     ops.push(PlannedOp::UpdateRemote {
                         rel: rel_path.clone(),
                         abs: local.abs.clone(),
-                        hash: local.hash.clone(),
                         mtime: local.mtime,
                         file_id: r_file.id.clone(),
                     });
@@ -1610,7 +1710,6 @@ fn plan_sync(
                     ops.push(PlannedOp::Conflict {
                         rel: rel_path.clone(),
                         abs: local.abs.clone(),
-                        hash: local.hash.clone(),
                         mtime: local.mtime,
                         file_id: r_file.id.clone(),
                     });
@@ -1630,7 +1729,6 @@ fn plan_sync(
                     ops.push(PlannedOp::UploadNew {
                         rel: rel_path.clone(),
                         abs: local.abs.clone(),
-                        hash: local.hash.clone(),
                         mtime: local.mtime,
                     });
                 }
@@ -1641,17 +1739,28 @@ fn plan_sync(
     // Remote files that do not exist locally
     let mut remote_paths: Vec<&String> = remote_files
         .keys()
-        .filter(|rel| !local_files.contains_key(*rel))
+        .filter(|rel| !local_files.contains_key(*rel) && !unreadable_files.contains(*rel))
         .collect();
     remote_paths.sort();
     for r_rel in remote_paths {
         let r_item = &remote_files[r_rel];
-        if manifest.files.contains_key(r_rel) {
-            // Deleted locally since the last pass → trash on Drive
-            ops.push(PlannedOp::RemoteTrash {
-                rel: r_rel.clone(),
-                file_id: r_item.id.clone(),
-            });
+        if let Some(entry) = manifest.files.get(r_rel) {
+            let r_hash = r_item.md5_checksum.as_deref().unwrap_or("");
+            let remote_changed = !r_hash.is_empty() && r_hash != entry.hash;
+            if remote_changed {
+                // Edited on another device while deleted here → remote edit wins, download it.
+                ops.push(PlannedOp::Download {
+                    rel: r_rel.clone(),
+                    file_id: r_item.id.clone(),
+                    remote_hash: r_hash.to_string(),
+                });
+            } else {
+                // Deleted locally since the last pass → trash on Drive
+                ops.push(PlannedOp::RemoteTrash {
+                    rel: r_rel.clone(),
+                    file_id: r_item.id.clone(),
+                });
+            }
         } else {
             // New file from another device → download
             ops.push(PlannedOp::Download {
@@ -1730,7 +1839,7 @@ async fn sync_vault_with_drive_impl(
     manifest.remote_folder_id = vault_remote_id.clone();
 
     // 3. Scan both sides
-    let (local_files, local_dirs) = scan_local_vault(v_path);
+    let (local_files, local_dirs, unreadable_files) = scan_local_vault(v_path);
 
     let mut remote_files: HashMap<String, DriveItem> = HashMap::new();
     let mut folder_cache: HashMap<String, String> = HashMap::new();
@@ -1746,7 +1855,7 @@ async fn sync_vault_with_drive_impl(
     folder_cache.insert(String::new(), vault_remote_id.clone());
 
     // Plan
-    let ops = plan_sync(&local_files, &remote_files, &mut manifest);
+    let ops = plan_sync(&local_files, &remote_files, &unreadable_files, &mut manifest);
     let total_ops = ops.len();
 
     let mut uploaded = 0;
@@ -1756,6 +1865,8 @@ async fn sync_vault_with_drive_impl(
     let mut errors = 0;
     let mut first_error: Option<String> = None;
     let mut newly_downloaded: HashSet<String> = HashSet::new();
+    let mut failed_remote_trash: HashSet<String> = HashSet::new();
+    let mut failed_local_trash: HashSet<String> = HashSet::new();
 
     let mut record_error = |app: &AppHandle, rel: &str, err: String| {
         eprintln!("[Drive Sync Error] {}", err);
@@ -1766,6 +1877,14 @@ async fn sync_vault_with_drive_impl(
             first_error = Some(err);
         }
     };
+
+    for rel in &unreadable_files {
+        record_error(
+            &app,
+            rel,
+            format!("No se pudo leer «{}» (archivo bloqueado o sin permisos); se omitió para evitar pérdida de datos.", rel),
+        );
+    }
 
     // Mirror every local folder (including empty ones) in Drive.
     for dir_rel in &local_dirs {
@@ -1781,8 +1900,8 @@ async fn sync_vault_with_drive_impl(
         emit_progress(&app, op.phase(), index + 1, total_ops, Some(op.rel()));
 
         match op {
-            PlannedOp::UploadNew { rel, abs, hash, mtime } => {
-                let result: Result<DriveItem, String> = async {
+            PlannedOp::UploadNew { rel, abs, mtime } => {
+                let result: Result<(DriveItem, String), String> = async {
                     let parent_id = ensure_remote_parent_folder(
                         &client,
                         &token,
@@ -1793,16 +1912,32 @@ async fn sync_vault_with_drive_impl(
                     .await?;
                     let file_name = rel.rsplit('/').next().unwrap_or(&rel);
                     let bytes = fs::read(&abs).map_err(|e| e.to_string())?;
-                    upload_new_file(&client, &token, file_name, &parent_id, get_mime_type(file_name), &bytes)
-                        .await
+                    let created = upload_new_file(
+                        &client,
+                        &token,
+                        file_name,
+                        &parent_id,
+                        get_mime_type(file_name),
+                        &bytes,
+                    )
+                    .await?;
+                    let actual_hash = created
+                        .md5_checksum
+                        .clone()
+                        .unwrap_or_else(|| compute_md5(&bytes));
+                    Ok((created, actual_hash))
                 }
                 .await;
 
                 match result {
-                    Ok(created) => {
+                    Ok((created, actual_hash)) => {
                         manifest.files.insert(
                             rel.clone(),
-                            ManifestFileEntry { drive_id: created.id, modified_ms: mtime, hash },
+                            ManifestFileEntry {
+                                drive_id: created.id,
+                                modified_ms: mtime,
+                                hash: actual_hash,
+                            },
                         );
                         emit_log(&app, "upload", Some(&rel), None);
                         uploaded += 1;
@@ -1811,18 +1946,27 @@ async fn sync_vault_with_drive_impl(
                 }
             }
 
-            PlannedOp::UpdateRemote { rel, abs, hash, mtime, file_id } => {
-                let result: Result<DriveItem, String> = async {
+            PlannedOp::UpdateRemote { rel, abs, mtime, file_id } => {
+                let result: Result<(DriveItem, String), String> = async {
                     let bytes = fs::read(&abs).map_err(|e| e.to_string())?;
-                    update_file_content(&client, &token, &file_id, &bytes).await
+                    let updated = update_file_content(&client, &token, &file_id, &bytes).await?;
+                    let actual_hash = updated
+                        .md5_checksum
+                        .clone()
+                        .unwrap_or_else(|| compute_md5(&bytes));
+                    Ok((updated, actual_hash))
                 }
                 .await;
 
                 match result {
-                    Ok(updated) => {
+                    Ok((updated, actual_hash)) => {
                         manifest.files.insert(
                             rel.clone(),
-                            ManifestFileEntry { drive_id: updated.id, modified_ms: mtime, hash },
+                            ManifestFileEntry {
+                                drive_id: updated.id,
+                                modified_ms: mtime,
+                                hash: actual_hash,
+                            },
                         );
                         emit_log(&app, "upload", Some(&rel), None);
                         uploaded += 1;
@@ -1833,8 +1977,9 @@ async fn sync_vault_with_drive_impl(
 
             PlannedOp::Download { rel, file_id, remote_hash } => {
                 let result: Result<String, String> = async {
+                    let dest = safe_vault_join(v_path, &rel)?;
                     let bytes = download_file_bytes(&client, &token, &file_id).await?;
-                    write_downloaded_file(&v_path.join(&rel), &bytes)?;
+                    write_downloaded_file(&dest, &bytes)?;
                     Ok(if remote_hash.is_empty() { compute_md5(&bytes) } else { remote_hash.clone() })
                 }
                 .await;
@@ -1857,32 +2002,46 @@ async fn sync_vault_with_drive_impl(
                 }
             }
 
-            PlannedOp::Conflict { rel, abs, hash, mtime, file_id } => {
-                // Keep the remote version next to the local one, then push the local one.
+            PlannedOp::Conflict { rel, abs, mtime, file_id } => {
+                // Keep the remote version next to the local one FIRST. If saving the remote copy
+                // fails, abort this file so we never overwrite remote edits on Drive.
                 let stamp = Utc::now().format("%Y-%m-%d_%H-%M").to_string();
                 let conflict_rel = conflict_file_name(&rel, &stamp);
-                match download_file_bytes(&client, &token, &file_id).await {
-                    Ok(remote_bytes) => {
-                        if let Err(err) = write_downloaded_file(&v_path.join(&conflict_rel), &remote_bytes) {
-                            record_error(&app, &conflict_rel, err);
-                        }
-                    }
-                    Err(err) => record_error(&app, &conflict_rel, err),
+                let backup_result: Result<(), String> = async {
+                    let conflict_dest = safe_vault_join(v_path, &conflict_rel)?;
+                    let remote_bytes = download_file_bytes(&client, &token, &file_id).await?;
+                    write_downloaded_file(&conflict_dest, &remote_bytes)
                 }
+                .await;
+
+                if let Err(err) = backup_result {
+                    record_error(&app, &conflict_rel, err);
+                    continue;
+                }
+
                 emit_log(&app, "conflict", Some(&rel), Some(&conflict_rel));
                 conflicts += 1;
 
-                let result: Result<DriveItem, String> = async {
+                let result: Result<(DriveItem, String), String> = async {
                     let bytes = fs::read(&abs).map_err(|e| e.to_string())?;
-                    update_file_content(&client, &token, &file_id, &bytes).await
+                    let updated = update_file_content(&client, &token, &file_id, &bytes).await?;
+                    let actual_hash = updated
+                        .md5_checksum
+                        .clone()
+                        .unwrap_or_else(|| compute_md5(&bytes));
+                    Ok((updated, actual_hash))
                 }
                 .await;
 
                 match result {
-                    Ok(updated) => {
+                    Ok((updated, actual_hash)) => {
                         manifest.files.insert(
                             rel.clone(),
-                            ManifestFileEntry { drive_id: updated.id, modified_ms: mtime, hash },
+                            ManifestFileEntry {
+                                drive_id: updated.id,
+                                modified_ms: mtime,
+                                hash: actual_hash,
+                            },
                         );
                         emit_log(&app, "upload", Some(&rel), None);
                         uploaded += 1;
@@ -1891,12 +2050,17 @@ async fn sync_vault_with_drive_impl(
                 }
             }
 
-            PlannedOp::LocalTrash { rel, abs } => {
-                move_to_local_trash(v_path, &rel, &abs);
-                manifest.files.remove(&rel);
-                emit_log(&app, "local_trash", Some(&rel), None);
-                deleted += 1;
-            }
+            PlannedOp::LocalTrash { rel, abs } => match move_to_local_trash(v_path, &rel, &abs) {
+                Ok(()) => {
+                    manifest.files.remove(&rel);
+                    emit_log(&app, "local_trash", Some(&rel), None);
+                    deleted += 1;
+                }
+                Err(err) => {
+                    failed_local_trash.insert(rel.clone());
+                    record_error(&app, &rel, err);
+                }
+            },
 
             PlannedOp::RemoteTrash { rel, file_id } => match trash_remote_file(&client, &token, &file_id).await {
                 Ok(()) => {
@@ -1904,15 +2068,23 @@ async fn sync_vault_with_drive_impl(
                     emit_log(&app, "trash", Some(&rel), None);
                     deleted += 1;
                 }
-                Err(err) => record_error(&app, &rel, err),
+                Err(err) => {
+                    failed_remote_trash.insert(rel.clone());
+                    record_error(&app, &rel, err);
+                }
             },
         }
     }
 
-    // Drop stale manifest entries (files that no longer exist locally nor were just downloaded).
-    manifest
-        .files
-        .retain(|rel, _| local_files.contains_key(rel) || newly_downloaded.contains(rel));
+    // Drop stale manifest entries while preserving unreadable files and failed trash ops so
+    // the next pass retries deletion instead of resurrecting deleted notes.
+    manifest.files.retain(|rel, _| {
+        local_files.contains_key(rel)
+            || newly_downloaded.contains(rel)
+            || unreadable_files.contains(rel)
+            || failed_remote_trash.contains(rel)
+            || failed_local_trash.contains(rel)
+    });
 
     // 5. Save the manifest
     manifest.last_synced_at = Utc::now().timestamp();
@@ -1970,6 +2142,7 @@ pub async fn sync_vault_with_drive(
     vault_path: String,
     vault_name: String,
 ) -> Result<SyncSummary, String> {
+    let _sync_guard = drive_sync_lock().lock().await;
     match sync_vault_with_drive_impl(
         app.clone(),
         vault_path.clone(),
@@ -1998,20 +2171,22 @@ pub async fn sync_vault_with_drive(
     }
 }
 
-/// Downloads a whole remote vault (`Urano Vaults/<name>`) into `local_dest_path`, mirroring
-/// its folders, and writes the manifest so the next `sync_vault_with_drive` is incremental.
-#[tauri::command(rename_all = "camelCase")]
-pub async fn download_remote_vault(
-    app: AppHandle,
+async fn download_remote_vault_impl(
+    app: &AppHandle,
     remote_folder_id: String,
     local_dest_path: String,
+    force_refresh: bool,
 ) -> Result<SyncSummary, String> {
-    let token = ensure_valid_token(&app).await?;
+    let token = if force_refresh {
+        refresh_access_token(app).await?
+    } else {
+        ensure_valid_token(app).await?
+    };
     let client = build_http_client()?;
     let dest_dir = Path::new(&local_dest_path);
 
     fs::create_dir_all(dest_dir).map_err(|e| e.to_string())?;
-    emit_progress(&app, "scan", 0, 0, None);
+    emit_progress(app, "scan", 0, 0, None);
 
     let mut remote_files: HashMap<String, DriveItem> = HashMap::new();
     let mut remote_folders: HashMap<String, String> = HashMap::new();
@@ -2026,7 +2201,9 @@ pub async fn download_remote_vault(
     .await?;
 
     for dir_rel in remote_folders.keys() {
-        let _ = fs::create_dir_all(dest_dir.join(dir_rel));
+        if let Ok(safe_dir) = safe_vault_join(dest_dir, dir_rel) {
+            let _ = fs::create_dir_all(safe_dir);
+        }
     }
 
     let urano_dir = dest_dir.join(".urano");
@@ -2053,18 +2230,19 @@ pub async fn download_remote_vault(
     remote_paths.sort();
 
     for (index, rel_path) in remote_paths.into_iter().enumerate() {
-        emit_progress(&app, "download", index + 1, total, Some(&rel_path));
+        emit_progress(app, "download", index + 1, total, Some(&rel_path));
         let item = &remote_files[&rel_path];
         let result: Result<String, String> = async {
+            let dest = safe_vault_join(dest_dir, &rel_path)?;
             let bytes = download_file_bytes(&client, &token, &item.id).await?;
-            write_downloaded_file(&dest_dir.join(&rel_path), &bytes)?;
+            write_downloaded_file(&dest, &bytes)?;
             Ok(item.md5_checksum.clone().unwrap_or_else(|| compute_md5(&bytes)))
         }
         .await;
 
         match result {
             Ok(hash) => {
-                emit_log(&app, "download", Some(&rel_path), None);
+                emit_log(app, "download", Some(&rel_path), None);
                 manifest.files.insert(
                     rel_path,
                     ManifestFileEntry {
@@ -2077,7 +2255,7 @@ pub async fn download_remote_vault(
             }
             Err(err) => {
                 log::warn!("Descarga de {} falló: {}", rel_path, err);
-                emit_log(&app, "error", Some(&rel_path), Some(&err));
+                emit_log(app, "error", Some(&rel_path), Some(&err));
                 errors += 1;
                 if first_error.is_none() {
                     first_error = Some(err);
@@ -2088,8 +2266,13 @@ pub async fn download_remote_vault(
 
     let manifest_json = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
     let _ = fs::write(manifest_path, manifest_json);
-    emit_progress(&app, "done", total, total, None);
+    emit_progress(app, "done", total, total, None);
 
+    if let Some(err) = first_error.as_ref() {
+        if is_auth_error(err) {
+            return Err(err.clone());
+        }
+    }
     if errors > 0 && downloaded == 0 && total > 0 {
         return Err(first_error.unwrap_or_else(|| "La descarga falló".to_string()));
     }
@@ -2108,5 +2291,141 @@ pub async fn download_remote_vault(
         ),
         timestamp: now_display,
     })
+}
+
+/// Downloads a whole remote vault (`Urano Vaults/<name>`) into `local_dest_path`, mirroring
+/// its folders, and writes the manifest so the next `sync_vault_with_drive` is incremental.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn download_remote_vault(
+    app: AppHandle,
+    remote_folder_id: String,
+    local_dest_path: String,
+) -> Result<SyncSummary, String> {
+    let _sync_guard = drive_sync_lock().lock().await;
+    match download_remote_vault_impl(
+        &app,
+        remote_folder_id.clone(),
+        local_dest_path.clone(),
+        false,
+    )
+    .await
+    {
+        Ok(summary) => Ok(summary),
+        Err(err) => {
+            eprintln!("[Drive Sync Error] {}", err);
+            if is_auth_error(&err) {
+                eprintln!(
+                    "[Drive Sync Error] Token rechazado al descargar bóveda; renovando y reintentando…"
+                );
+                download_remote_vault_impl(&app, remote_folder_id, local_dest_path, true).await
+            } else {
+                Err(err)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fake_drive_item(id: &str, name: &str, md5: &str) -> DriveItem {
+        DriveItem {
+            id: id.to_string(),
+            name: name.to_string(),
+            mime_type: "text/markdown".to_string(),
+            md5_checksum: Some(md5.to_string()),
+            modified_time: None,
+            trashed: Some(false),
+            parents: None,
+        }
+    }
+
+    #[test]
+    fn sanitize_remote_segment_blocks_traversal_and_sanitizes_windows_names() {
+        assert_eq!(sanitize_remote_segment(".."), None);
+        assert_eq!(sanitize_remote_segment("."), None);
+        assert_eq!(sanitize_remote_segment("../evil.md"), None);
+        assert_eq!(sanitize_remote_segment("a\\b.md"), None);
+        assert_eq!(sanitize_remote_segment("bad\0name.md"), None);
+        assert_eq!(sanitize_remote_segment("nota:1?.md"), Some("nota_1_.md".to_string()));
+        assert_eq!(sanitize_remote_segment("CON.md"), Some("_CON.md".to_string()));
+        assert_eq!(sanitize_remote_segment("nul"), Some("_nul".to_string()));
+        assert_eq!(sanitize_remote_segment("trailing. "), Some("trailing".to_string()));
+    }
+
+    #[test]
+    fn safe_vault_join_rejects_zip_slip() {
+        let root = Path::new("/tmp/urano_vault");
+        assert!(safe_vault_join(root, "../escape.md").is_err());
+        assert!(safe_vault_join(root, "notes/../../escape.md").is_err());
+        assert!(safe_vault_join(root, "/etc/passwd").is_err());
+        assert!(safe_vault_join(root, "notes\\win.md").is_err());
+        assert_eq!(
+            safe_vault_join(root, "notes/daily.md").unwrap(),
+            root.join("notes").join("daily.md")
+        );
+    }
+
+    #[test]
+    fn plan_sync_skips_unreadable_locked_files() {
+        let local_files = HashMap::new();
+        let mut remote_files = HashMap::new();
+        remote_files.insert("locked.md".to_string(), fake_drive_item("id-1", "locked.md", "aaa"));
+
+        let mut unreadable = HashSet::new();
+        unreadable.insert("locked.md".to_string());
+
+        let mut manifest = DriveSyncManifest::default();
+        manifest.files.insert(
+            "locked.md".to_string(),
+            ManifestFileEntry {
+                drive_id: "id-1".to_string(),
+                modified_ms: 1,
+                hash: "aaa".to_string(),
+            },
+        );
+
+        let ops = plan_sync(&local_files, &remote_files, &unreadable, &mut manifest);
+        assert!(ops.is_empty(), "locked local files must never be trashed remotely");
+    }
+
+    #[test]
+    fn plan_sync_prefers_remote_edit_over_local_delete() {
+        let local_files = HashMap::new();
+        let mut remote_files = HashMap::new();
+        remote_files.insert(
+            "edited.md".to_string(),
+            fake_drive_item("id-2", "edited.md", "new-hash"),
+        );
+        remote_files.insert(
+            "deleted.md".to_string(),
+            fake_drive_item("id-3", "deleted.md", "old-hash"),
+        );
+
+        let unreadable = HashSet::new();
+        let mut manifest = DriveSyncManifest::default();
+        manifest.files.insert(
+            "edited.md".to_string(),
+            ManifestFileEntry {
+                drive_id: "id-2".to_string(),
+                modified_ms: 1,
+                hash: "old-hash".to_string(),
+            },
+        );
+        manifest.files.insert(
+            "deleted.md".to_string(),
+            ManifestFileEntry {
+                drive_id: "id-3".to_string(),
+                modified_ms: 1,
+                hash: "old-hash".to_string(),
+            },
+        );
+
+        let ops = plan_sync(&local_files, &remote_files, &unreadable, &mut manifest);
+        assert_eq!(ops.len(), 2);
+        assert!(matches!(&ops[0], PlannedOp::RemoteTrash { rel, .. } if rel == "deleted.md"));
+        assert!(matches!(&ops[1], PlannedOp::Download { rel, .. } if rel == "edited.md"));
+    }
 }
 
