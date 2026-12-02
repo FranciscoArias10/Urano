@@ -69,7 +69,7 @@ export const SyncLogsModal: React.FC<SyncLogsModalProps> = ({ isOpen, onClose })
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--background-modifier-cover)] p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[310] flex items-center justify-center bg-[var(--background-modifier-cover)] p-4 animate-in fade-in duration-200"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

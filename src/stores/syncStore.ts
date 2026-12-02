@@ -11,6 +11,10 @@ import {
   SyncSummary,
 } from '../types';
 import { t, hasTranslation } from '../locales/i18n';
+import { useVaultStore, VAULT_ITEM_DELETED_EVENT } from './vaultStore';
+import { useSettingsStore } from './settingsStore';
+import { isImagePath } from '../services/storageAdapter';
+import { isSamePath, normalizePath } from '../utils/pathUtils';
 
 /**
  * Google Drive sync state (Urano-like "Sync" core plugin backed by Drive API v3).
@@ -87,6 +91,12 @@ const isBrowserOnline = (): boolean =>
 const vaultNameFromPath = (vaultPath: string): string =>
   vaultPath.split(/[/\\]/).filter(Boolean).pop() || 'Urano Vault';
 
+const lastSyncedKey = (vaultPath?: string | null): string =>
+  vaultPath ? `${LS_LAST_SYNCED}:${normalizePath(vaultPath).toLowerCase()}` : LS_LAST_SYNCED;
+
+const lastSyncedTsKey = (vaultPath?: string | null): string =>
+  vaultPath ? `${LS_LAST_SYNCED_TS}:${normalizePath(vaultPath).toLowerCase()}` : LS_LAST_SYNCED_TS;
+
 export interface SyncStoreState {
   /** Current sync state (`syncStatus` is an alias kept for older call sites). */
   status: SyncStatus;
@@ -132,6 +142,7 @@ export interface SyncStoreState {
   /** Called by `vaultStore` after each change; debounces an automatic background sync. */
   notifyVaultChanged: (vaultPath: string, vaultName?: string) => void;
   cancelPendingAutoSync: () => void;
+  syncVaultContext: (vaultPath: string | null) => void;
   handleConnectivityChange: (online: boolean) => void;
   handleBackendLogEvent: (event: SyncLogEvent) => void;
   handleProgressEvent: (event: SyncProgress) => void;
@@ -147,10 +158,15 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
 
   const applyStatus = (status: SyncStatus) => set({ status, syncStatus: status });
 
-  const markSynced = (date: Date) => {
+  const markSynced = (date: Date, vaultPath?: string | null) => {
     const clock = formatClock(date);
+    const ts = String(date.getTime());
     writeLS(LS_LAST_SYNCED, clock);
-    writeLS(LS_LAST_SYNCED_TS, String(date.getTime()));
+    writeLS(LS_LAST_SYNCED_TS, ts);
+    if (vaultPath) {
+      writeLS(lastSyncedKey(vaultPath), clock);
+      writeLS(lastSyncedTsKey(vaultPath), ts);
+    }
     set({ lastSynced: clock, lastSyncTime: clock, lastSyncTimestamp: date.getTime() });
   };
 
@@ -236,7 +252,7 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
     loginWithGoogle: async () => {
       const { addLog, isAuthenticating } = get();
       if (isAuthenticating) return false;
-      set({ isAuthenticating: true });
+      set({ isAuthenticating: true, errorMessage: null });
       addLog(t('sync.log.startingAuth'), 'info');
       try {
         const profile = await invoke<GoogleUserProfile>('google_oauth_login');
@@ -248,10 +264,14 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
           // App.tsx reacts to `isAuthenticated` and syncs the open vault right away.
           return true;
         }
-        addLog(t('sync.log.authNotCompleted'), 'warn');
+        const msg = t('sync.log.authNotCompleted');
+        set({ errorMessage: msg });
+        addLog(msg, 'warn');
         return false;
       } catch (err) {
-        addLog(t('sync.log.authError', { error: errorText(err) }), 'error');
+        const message = errorText(err);
+        set({ errorMessage: message });
+        addLog(t('sync.log.authError', { error: message }), 'error');
         return false;
       } finally {
         set({ isAuthenticating: false });
@@ -271,6 +291,10 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
         remoteVaults: [],
         progress: null,
         lastSummary: null,
+        lastSynced: null,
+        lastSyncTime: null,
+        lastSyncTimestamp: null,
+        hasPendingChanges: false,
         errorMessage: null,
         showConfigModal: false,
       });
@@ -313,7 +337,9 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
           remoteFolderId,
           localDestPath,
         });
-        markSynced(new Date());
+        if ((summary.errors ?? 0) === 0) {
+          markSynced(new Date(), localDestPath);
+        }
         set({ lastSummary: summary });
         applyStatus(summary.errors > 0 ? 'error' : 'synced');
         if (summary.errors > 0) {
@@ -359,6 +385,7 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
       }
 
       const resolvedVaultName = vaultName || vaultNameFromPath(vaultPath);
+      const hadPendingBeforeFlush = pendingResync !== null;
       set({
         isSyncing: true,
         progress: { phase: 'scan', current: 0, total: 0, file: null },
@@ -368,12 +395,81 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
       addLog(t('sync.log.syncingVault', { name: resolvedVaultName }), 'info');
 
       try {
+        // Flush unsaved edits in the active editor so Drive scans the latest content.
+        const vaultBefore = useVaultStore.getState();
+        if (
+          vaultBefore.activeVault &&
+          isSamePath(vaultBefore.activeVault, vaultPath) &&
+          vaultBefore.isDirty &&
+          vaultBefore.activeFile &&
+          !isImagePath(vaultBefore.activeFile)
+        ) {
+          await vaultBefore.saveCurrentFile();
+          if (!hadPendingBeforeFlush) pendingResync = null;
+        }
+
         const summary = await invoke<SyncSummary>('sync_vault_with_drive', {
           vaultPath,
           vaultName: resolvedVaultName,
         });
-        markSynced(new Date());
+        if ((summary.errors ?? 0) === 0) {
+          markSynced(new Date(), vaultPath);
+        }
         set({ lastSummary: summary, hasPendingChanges: pendingResync !== null });
+
+        // Refresh FileTree, search index, and open editor whenever Drive modified local files.
+        const remoteMutatedLocal =
+          summary.downloaded > 0 || summary.conflicts > 0 || (summary.deleted ?? 0) > 0;
+        const vaultAfter = useVaultStore.getState();
+        if (
+          remoteMutatedLocal &&
+          vaultAfter.activeVault &&
+          isSamePath(vaultAfter.activeVault, vaultPath)
+        ) {
+          await vaultAfter.refreshTree();
+          await useVaultStore.getState().loadAllNotesContent();
+
+          const latestVault = useVaultStore.getState();
+          const openFile = latestVault.activeFile;
+          if (openFile && !latestVault.isDirty && !isImagePath(openFile)) {
+            try {
+              const diskContent = await invoke<string>('read_file', { filePath: openFile });
+              const current = useVaultStore.getState();
+              if (
+                current.activeFile &&
+                isSamePath(current.activeFile, openFile) &&
+                !current.isDirty &&
+                current.fileContent !== diskContent
+              ) {
+                useVaultStore.setState({
+                  fileContent: diskContent,
+                  isDirty: false,
+                  notesContentMap: { ...current.notesContentMap, [openFile]: diskContent },
+                });
+                useSettingsStore.getState().recordSnapshot(openFile, diskContent);
+              }
+            } catch {
+              // File was moved to `.urano/trash` by a remote deletion during sync — verify it's gone from the refreshed tree.
+              const current = useVaultStore.getState();
+              const stillInTree = (items: typeof current.fileTree): boolean =>
+                items.some(
+                  (item) =>
+                    (!item.isDir && isSamePath(item.path, openFile)) ||
+                    (item.children ? stillInTree(item.children) : false)
+                );
+              if (
+                current.activeFile &&
+                isSamePath(current.activeFile, openFile) &&
+                !stillInTree(current.fileTree)
+              ) {
+                await current.closeActiveFile();
+                window.dispatchEvent(
+                  new CustomEvent(VAULT_ITEM_DELETED_EVENT, { detail: { path: openFile } })
+                );
+              }
+            }
+          }
+        }
         const counts = {
           uploaded: summary.uploaded,
           downloaded: summary.downloaded,
@@ -417,6 +513,7 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
 
     notifyVaultChanged: (vaultPath, vaultName) => {
       if (!vaultPath) return;
+      if (!useSettingsStore.getState().settings.corePlugins.sync) return;
       set({ hasPendingChanges: true });
       const { isAuthenticated, autoSyncEnabled, isSyncing, isOnline } = get();
       if (!isAuthenticated || !autoSyncEnabled || !isOnline) return;
@@ -437,6 +534,19 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
         autoSyncTimer = null;
       }
       pendingResync = null;
+    },
+
+    syncVaultContext: (vaultPath) => {
+      const clock = vaultPath ? readLS(lastSyncedKey(vaultPath)) : null;
+      const tsRaw = vaultPath ? Number(readLS(lastSyncedTsKey(vaultPath))) : NaN;
+      const ts = Number.isFinite(tsRaw) && tsRaw > 0 ? tsRaw : null;
+      set({
+        lastSynced: clock,
+        lastSyncTime: clock,
+        lastSyncTimestamp: ts,
+        lastSummary: null,
+        hasPendingChanges: false,
+      });
     },
 
     handleConnectivityChange: (online) => {
