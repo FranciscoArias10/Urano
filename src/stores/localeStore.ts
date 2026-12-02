@@ -69,9 +69,7 @@ function buildLanguageList(): LanguageOption[] {
 
 export const useLocaleStore = create<LocaleStoreState>((set, get) => ({
   language: i18n.getLanguageCode(),
-  get locale() {
-    return get().language;
-  },
+  locale: i18n.getLanguageCode(),
   dir: i18n.getDirection(),
   languages: buildLanguageList(),
   loading: false,
@@ -112,7 +110,10 @@ export const useLocaleStore = create<LocaleStoreState>((set, get) => ({
       console.warn('[i18n] No se pudieron leer los idiomas de la bóveda:', err);
     }
     set({ vaultPath, languages: buildLanguageList() });
-    if (get().language !== i18n.getLanguageCode()) set({ language: i18n.getLanguageCode() });
+    const activeLang = i18n.getLanguageCode();
+    if (get().language !== activeLang || get().locale !== activeLang) {
+      set({ language: activeLang, locale: activeLang });
+    }
   },
 }));
 
@@ -121,7 +122,9 @@ i18n.subscribe(() => {
   const language = i18n.getLanguageCode();
   const dir = i18n.getDirection();
   const state = useLocaleStore.getState();
-  if (state.language !== language || state.dir !== dir) useLocaleStore.setState({ language, dir });
+  if (state.language !== language || state.locale !== language || state.dir !== dir) {
+    useLocaleStore.setState({ language, locale: language, dir });
+  }
 });
 
 // Si la configuración cambia de idioma por otra vía (carga de `.urano/settings.json` de otra

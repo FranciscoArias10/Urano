@@ -888,12 +888,8 @@ if (typeof window !== 'undefined') {
 
 export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   settings: initialSettings,
-  get language() {
-    return get().settings.language;
-  },
-  get spellcheck() {
-    return get().settings.spellcheck;
-  },
+  language: initialSettings.language,
+  spellcheck: initialSettings.spellcheck,
   vaultPath: null,
   isOpen: false,
   activeTabId: 'general',
@@ -1015,7 +1011,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
 
     writeLocalSettings(next);
     scheduleVaultWrite(get().vaultPath, next);
-    set({ settings: next });
+    set({ settings: next, language: next.language, spellcheck: next.spellcheck });
 
     if (key === 'theme') {
       applyBaseTheme(value as ThemeMode);
@@ -1060,7 +1056,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     const next = { ...current, corePlugins: { ...current.corePlugins, [id]: enabled } };
     writeLocalSettings(next);
     scheduleVaultWrite(get().vaultPath, next);
-    set({ settings: next });
+    set({ settings: next, language: next.language, spellcheck: next.spellcheck });
   },
 
   toggleCorePlugin: (id) => {
@@ -1069,7 +1065,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     const next = { ...current, corePlugins: { ...current.corePlugins, [id]: nextEnabled } };
     writeLocalSettings(next);
     scheduleVaultWrite(get().vaultPath, next);
-    set({ settings: next });
+    set({ settings: next, language: next.language, spellcheck: next.spellcheck });
   },
 
   resetSetting: (key) => {
@@ -1126,7 +1122,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     const next = { ...current, hotkeys: nextHotkeys };
     writeLocalSettings(next);
     scheduleVaultWrite(get().vaultPath, next);
-    set({ settings: next });
+    set({ settings: next, language: next.language, spellcheck: next.spellcheck });
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('urano:hotkeys-updated', { detail: nextHotkeys }));
     }
@@ -1140,7 +1136,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     const next = { ...current, hotkeys: nextHotkeys };
     writeLocalSettings(next);
     scheduleVaultWrite(get().vaultPath, next);
-    set({ settings: next });
+    set({ settings: next, language: next.language, spellcheck: next.spellcheck });
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('urano:hotkeys-updated', { detail: nextHotkeys }));
     }
@@ -1153,7 +1149,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     const next = { ...current, hotkeys: nextHotkeys };
     writeLocalSettings(next);
     scheduleVaultWrite(get().vaultPath, next);
-    set({ settings: next });
+    set({ settings: next, language: next.language, spellcheck: next.spellcheck });
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('urano:hotkeys-updated', { detail: nextHotkeys }));
     }
@@ -1164,7 +1160,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     const next = { ...current, hotkeys: {} };
     writeLocalSettings(next);
     scheduleVaultWrite(get().vaultPath, next);
-    set({ settings: next });
+    set({ settings: next, language: next.language, spellcheck: next.spellcheck });
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('urano:hotkeys-updated', { detail: {} }));
     }
@@ -1179,7 +1175,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     const next = { ...current, pinnedCommands: [...existing, cleanId] };
     writeLocalSettings(next);
     scheduleVaultWrite(get().vaultPath, next);
-    set({ settings: next });
+    set({ settings: next, language: next.language, spellcheck: next.spellcheck });
   },
 
   unpinCommand: (commandId) => {
@@ -1192,7 +1188,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     };
     writeLocalSettings(next);
     scheduleVaultWrite(get().vaultPath, next);
-    set({ settings: next });
+    set({ settings: next, language: next.language, spellcheck: next.spellcheck });
   },
 
   movePinnedCommand: (fromIndex, toIndex) => {
@@ -1212,7 +1208,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     const next = { ...current, pinnedCommands: existing };
     writeLocalSettings(next);
     scheduleVaultWrite(get().vaultPath, next);
-    set({ settings: next });
+    set({ settings: next, language: next.language, spellcheck: next.spellcheck });
   },
 
   setPagePreviewRequireCtrl: (contextKey, value) => {
@@ -1228,7 +1224,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     };
     writeLocalSettings(next);
     scheduleVaultWrite(get().vaultPath, next);
-    set({ settings: next });
+    set({ settings: next, language: next.language, spellcheck: next.spellcheck });
   },
 
   recordSnapshot: (path, content, force = false) => {
@@ -1323,7 +1319,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       loadedSettings = merged;
       writeLocalSettings(merged);
       applyBaseTheme(merged.theme);
-      set({ settings: merged, vaultPath });
+      set({ settings: merged, language: merged.language, spellcheck: merged.spellcheck, vaultPath });
       invoke('set_spellcheck_language', {
         lang: merged.language,
         enabled: merged.spellcheck,
@@ -1379,7 +1375,11 @@ if (typeof window !== 'undefined') {
       try {
         const parsed = JSON.parse(event.newValue);
         const merged = mergeSettings(parsed);
-        useSettingsStore.setState({ settings: merged });
+        useSettingsStore.setState({
+          settings: merged,
+          language: merged.language,
+          spellcheck: merged.spellcheck,
+        });
         if (merged.theme) {
           applyBaseTheme(merged.theme);
         }
