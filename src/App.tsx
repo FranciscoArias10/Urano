@@ -383,9 +383,10 @@ const MainApp: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Load per-vault settings (.urano/settings.json) whenever the vault changes
+  // Load per-vault settings (.urano/settings.json) and sync timestamps whenever the vault changes
   useEffect(() => {
     if (activeVault) loadSettingsFromVault(activeVault);
+    useSyncStore.getState().syncVaultContext(activeVault ?? null);
   }, [activeVault, loadSettingsFromVault]);
 
   useEffect(() => {
@@ -519,7 +520,7 @@ const MainApp: React.FC = () => {
   // made on other devices (Drive has no push channel). Local edits are pushed by `vaultStore`
   // → `notifyVaultChanged` (3 s debounce).
   useEffect(() => {
-    if (!syncAuthenticated || !autoSyncEnabled || !syncOnline || !activeVault) return;
+    if (!corePlugins.sync || !syncAuthenticated || !autoSyncEnabled || !syncOnline || !activeVault) return;
     void triggerSync(activeVault, vaultName ?? undefined);
     const interval = setInterval(
       () => notifyVaultChanged(activeVault, vaultName ?? undefined),
@@ -527,7 +528,7 @@ const MainApp: React.FC = () => {
     );
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [syncAuthenticated, autoSyncEnabled, syncOnline, activeVault]);
+  }, [corePlugins.sync, syncAuthenticated, autoSyncEnabled, syncOnline, activeVault]);
 
   // Keep tabs and navigation history pointing at the new path when a file is renamed
   // (sidebar inline rename, editor title rename, or folder rename). Runs before the store

@@ -198,7 +198,12 @@ export const SyncConfigModal: React.FC = () => {
         title: t('vaultManager.remote.chooseFolder', { name: remote.name }),
       });
       if (!selected || typeof selected !== 'string') return;
-      const destPath = `${selected.replace(/[\\/]+$/, '')}/${remote.name}`;
+      const safeFolderName =
+        remote.name
+          .replace(/[/\\:*?"<>|]/g, '_')
+          .replace(/^\.+|\.+$/g, '')
+          .trim() || 'Urano Vault';
+      const destPath = `${selected.replace(/[\\/]+$/, '')}/${safeFolderName}`;
       setDownloadingId(remote.id);
       const ok = await downloadRemoteVault(remote.id, destPath);
       if (ok) {
@@ -308,6 +313,14 @@ export const SyncConfigModal: React.FC = () => {
                 {isAuthenticating ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
                 {isAuthenticating ? t('settings.sync.connecting') : t('settings.sync.connect')}
               </button>
+              {errorMessage && (
+                <div
+                  role="alert"
+                  className="p-2.5 rounded-lg border border-[var(--color-red)]/30 bg-[var(--color-red)]/10 text-[11px] leading-snug text-[var(--color-red)] whitespace-pre-wrap break-words select-text"
+                >
+                  {errorMessage}
+                </div>
+              )}
             </div>
           )}
 
