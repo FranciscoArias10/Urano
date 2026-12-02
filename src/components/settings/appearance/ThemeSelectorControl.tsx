@@ -35,6 +35,12 @@ export const ThemeSelectorControl: React.FC<ThemeSelectorControlProps> = ({
     void loadThemes();
   }, [loadThemes, refreshTrigger]);
 
+  useEffect(() => {
+    const onChanged = () => void loadThemes();
+    window.addEventListener('urano:themes-changed', onChanged);
+    return () => window.removeEventListener('urano:themes-changed', onChanged);
+  }, [loadThemes]);
+
   const handleOpenFolder = async () => {
     if (!vaultPath) return;
     try {
@@ -109,6 +115,12 @@ export const InstalledThemesList: React.FC<InstalledThemesListProps> = ({
     void loadThemes();
   }, [loadThemes, refreshTrigger]);
 
+  useEffect(() => {
+    const onChanged = () => void loadThemes();
+    window.addEventListener('urano:themes-changed', onChanged);
+    return () => window.removeEventListener('urano:themes-changed', onChanged);
+  }, [loadThemes]);
+
   const handleUninstall = async (name: string) => {
     if (!vaultPath) return;
     try {
@@ -118,6 +130,7 @@ export const InstalledThemesList: React.FC<InstalledThemesListProps> = ({
         void themeService.applyThemeByName(vaultPath, '');
       }
       await loadThemes();
+      window.dispatchEvent(new CustomEvent('urano:themes-changed'));
       onThemeChanged?.();
     } catch (e) {
       console.warn(`Could not uninstall theme ${name}:`, e);
@@ -186,6 +199,12 @@ export const InstalledThemesRow: React.FC<{ vaultPath: string; refreshTrigger?: 
     void loadThemes();
   }, [loadThemes, refreshTrigger]);
 
+  useEffect(() => {
+    const onChanged = () => void loadThemes();
+    window.addEventListener('urano:themes-changed', onChanged);
+    return () => window.removeEventListener('urano:themes-changed', onChanged);
+  }, [loadThemes]);
+
   const handleUninstall = async (name: string) => {
     if (!vaultPath) return;
     try {
@@ -195,6 +214,7 @@ export const InstalledThemesRow: React.FC<{ vaultPath: string; refreshTrigger?: 
         void themeService.applyThemeByName(vaultPath, '');
       }
       await loadThemes();
+      window.dispatchEvent(new CustomEvent('urano:themes-changed'));
     } catch (e) {
       console.warn(`Could not uninstall theme ${name}:`, e);
     }

@@ -4,7 +4,7 @@ import { SyncLogsModal } from '../sync/SyncLogsModal';
 import { NoticeContainer, useNoticeStore } from '../common/Notice';
 import { useSettingsStore, URANO_ACCENT } from '../../stores/settingsStore';
 import { useVaultStore } from '../../stores/vaultStore';
-import { applyBaseTheme } from '../../services/themeService';
+import { applyBaseTheme, themeService } from '../../services/themeService';
 import { useT } from '../../stores/localeStore';
 import { invoke } from '@tauri-apps/api/core';
 import { WindowControls } from '../layout/WindowControls';
@@ -81,12 +81,13 @@ export const SettingsWindow: React.FC = () => {
   // Synchronize CSS tokens, zoom level, translucent effect, and theme
   useEffect(() => {
     const root = document.documentElement;
-    const accent = settings.accentColor || URANO_ACCENT;
-    root.style.setProperty('--interactive-accent', accent);
-    root.style.setProperty('--text-accent', accent);
-    root.style.setProperty('--interactive-accent-hover', accent);
-    root.style.setProperty('--background-modifier-border-hover', `${accent}59`);
-    root.style.setProperty('--background-modifier-active-hover', `${accent}26`);
+    themeService.applyAccent(settings.accentColor || URANO_ACCENT);
+    themeService.applyFonts({
+      interfaceFont: settings.interfaceFontFamily,
+      textFont: settings.textFontFamily,
+      monoFont: settings.monospaceFontFamily,
+      fontSize: settings.baseFontSize,
+    });
     root.style.setProperty('--editor-font-size', `${settings.editorFontSize}px`);
     root.style.setProperty('--file-line-width', settings.readableLineLength ? '700px' : '100%');
     root.style.setProperty('--editor-tab-size', String(settings.tabSize));
@@ -97,6 +98,12 @@ export const SettingsWindow: React.FC = () => {
     document.body.classList.toggle('is-translucent', Boolean(settings.translucentWindow));
     applyBaseTheme(settings.theme);
   }, [settings]);
+
+  useEffect(() => {
+    const vault = useSettingsStore.getState().vaultPath || useVaultStore.getState().activeVault || '';
+    void themeService.applyThemeByName(vault, settings.cssTheme || '');
+    void themeService.applySnippets(vault, settings.enabledCssSnippets || []);
+  }, [settings.cssTheme, settings.enabledCssSnippets]);
 
   // Load vault-specific settings if activeVault is known
   useEffect(() => {
