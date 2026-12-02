@@ -92,21 +92,19 @@ export class ThemeService {
     const root = document.documentElement;
 
     if (fonts.interfaceFont) {
-      root.style.setProperty('--font-interface-override', `"${fonts.interfaceFont}", Inter, sans-serif`);
-      root.style.setProperty('--font-interface', `"${fonts.interfaceFont}", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", Ubuntu, sans-serif`);
+      root.style.setProperty('--font-interface-override', `"${fonts.interfaceFont}", var(--font-default)`);
     } else {
       root.style.removeProperty('--font-interface-override');
-      root.style.removeProperty('--font-interface');
     }
 
     if (fonts.textFont) {
-      root.style.setProperty('--font-text-override', `"${fonts.textFont}", var(--font-interface)`);
+      root.style.setProperty('--font-text-override', `"${fonts.textFont}", var(--font-default)`);
     } else {
       root.style.removeProperty('--font-text-override');
     }
 
     if (fonts.monoFont) {
-      root.style.setProperty('--font-monospace-override', `"${fonts.monoFont}", monospace`);
+      root.style.setProperty('--font-monospace-override', `"${fonts.monoFont}", var(--font-monospace-default)`);
     } else {
       root.style.removeProperty('--font-monospace-override');
     }
@@ -228,6 +226,8 @@ export class ThemeService {
             el.textContent = css;
           }
         } catch (e) {
+          existingMap.get(name)?.remove();
+          existingMap.delete(name);
           console.warn(`[Urano Snippets] Failed to load snippet "${name}":`, e);
         }
       }
