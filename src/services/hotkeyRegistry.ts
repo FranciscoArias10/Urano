@@ -163,7 +163,7 @@ export const HOTKEY_CATALOG: HotkeyCommand[] = [
     id: 'workspace:toggle-left-sidebar',
     nameEs: 'Espacio de trabajo: Alternar barra lateral izquierda',
     nameEn: 'Workspace: Toggle left sidebar',
-    defaultHotkeys: ['Ctrl + B'],
+    defaultHotkeys: [],
     section: 'workspace',
   },
   {

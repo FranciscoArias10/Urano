@@ -201,7 +201,6 @@ export const SettingsWindow: React.FC = () => {
       {
         id: 'workspace:toggle-left-sidebar',
         name: t('commands.workspace.toggleLeftSidebar'),
-        shortcut: 'Ctrl+B',
         icon: <PanelLeft size={15} />,
         action: () => {},
       },
