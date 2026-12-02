@@ -315,19 +315,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if ((isOpen || standalone) && activeTab && activeTab.id !== activeTabId) setActiveTab(activeTab.id);
   }, [isOpen, standalone, activeTab, activeTabId, setActiveTab]);
 
-  // Reset search + focus the search box when opening (Urano: hasInitialInputFocus on desktop).
+  // Reset search, submodals, and focus the search box when opening/closing.
   useEffect(() => {
-    if (!isOpen && !standalone) return;
+    if (!isOpen && !standalone) {
+      setShowSnippetsModal(false);
+      setShowCommunityThemesModal(false);
+      setShowRibbonModal(false);
+      setShowExcludedFilesModal(false);
+      setShowFileRecoveryModal(false);
+      setShowClearRecoveryConfirm(false);
+      setShowPinCommandModal(false);
+      setFontPickerState((s) => (s.isOpen ? { ...s, isOpen: false } : s));
+      return;
+    }
     setQuery('');
     const id = window.setTimeout(() => searchRef.current?.focus(), 30);
     return () => window.clearTimeout(id);
   }, [isOpen, standalone]);
 
-  // Escape closes top-most selector first, otherwise closes Settings; Mod+F focuses search.
+  // Escape closes top-most submodal first, otherwise closes Settings; Mod+F focuses search.
+  // Registered in bubble phase so child modals, dropdowns, and hotkey recording handle Escape first.
   useEffect(() => {
     if (!isOpen && !standalone) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing) return;
+      if (e.isComposing || e.defaultPrevented) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
@@ -343,6 +354,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           setShowPinCommandModal(false);
           return;
         }
+        if (showExcludedFilesModal) {
+          setShowExcludedFilesModal(false);
+          return;
+        }
+        if (showRibbonModal) {
+          setShowRibbonModal(false);
+          return;
+        }
+        if (showCommunityThemesModal) {
+          setShowCommunityThemesModal(false);
+          return;
+        }
+        if (showSnippetsModal) {
+          setShowSnippetsModal(false);
+          return;
+        }
+        if (fontPickerState.isOpen) {
+          setFontPickerState((s) => ({ ...s, isOpen: false }));
+          return;
+        }
         handleClose();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
@@ -355,14 +386,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         searchRef.current?.select();
       }
     };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     isOpen,
     standalone,
     showClearRecoveryConfirm,
     showFileRecoveryModal,
     showPinCommandModal,
+    showExcludedFilesModal,
+    showRibbonModal,
+    showCommunityThemesModal,
+    showSnippetsModal,
+    fontPickerState.isOpen,
     handleClose,
   ]);
 
