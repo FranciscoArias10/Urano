@@ -41,6 +41,9 @@ function toCollapsedKey(path: string): string {
   return normalizePath(path).toLowerCase();
 }
 
+/** Tracks the vault item currently dragged inside FileTree so `dragover` can validate targets synchronously and `drop` has a reliable fallback on WebView2. */
+let activeDraggedItemPath: string | null = null;
+
 export function canMoveToFolder(sourcePath: string, targetFolderPath: string): boolean {
   const normSrc = normalizePath(sourcePath);
   const normDst = normalizePath(targetFolderPath);
@@ -404,14 +407,18 @@ export const FileTree: React.FC<FileTreeProps> = ({ items, depth = 0, onOpenInNe
             isRootDragTarget ? 'bg-orange-500/10 ring-1 ring-inset ring-orange-500/60 rounded-md' : ''
           }`}
           onDragOver={(e) => {
-            if (depth === 0 && activeVault) {
+            if (depth !== 0 || !activeVault) return;
+            const hasExternalFiles = Array.from(e.dataTransfer.types || []).includes('Files');
+            const canDropInternal =
+              Boolean(activeDraggedItemPath) && canMoveToFolder(activeDraggedItemPath!, activeVault);
+            if (hasExternalFiles || canDropInternal) {
               e.preventDefault();
-              e.dataTransfer.dropEffect = 'move';
+              e.dataTransfer.dropEffect = hasExternalFiles ? 'copy' : 'move';
               setIsRootDragTarget(true);
             }
           }}
           onDragLeave={(e) => {
-            if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
               setIsRootDragTarget(false);
             }
           }}
@@ -419,6 +426,8 @@ export const FileTree: React.FC<FileTreeProps> = ({ items, depth = 0, onOpenInNe
             if (depth !== 0 || !activeVault) return;
             e.preventDefault();
             setIsRootDragTarget(false);
+            const fallbackDraggedPath = activeDraggedItemPath;
+            activeDraggedItemPath = null;
 
             if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
               const droppedFiles = Array.from(e.dataTransfer.files);
@@ -464,7 +473,8 @@ export const FileTree: React.FC<FileTreeProps> = ({ items, depth = 0, onOpenInNe
               return;
             }
 
-            const sourcePath = e.dataTransfer.getData('application/x-urano-path');
+            const sourcePath =
+              e.dataTransfer.getData('application/x-urano-path') || fallbackDraggedPath || '';
             if (sourcePath && canMoveToFolder(sourcePath, activeVault)) {
               try {
                 await moveItem(sourcePath, activeVault);
@@ -896,8 +906,99 @@ const FileTreeItem: React.FC<FileTreeItemProps> = ({ item, depth }) => {
     ? item.name
     : item.name.replace(/\.(md|canvas|base)$/i, '');
 
+  const handleFolderDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!item.isDir) return;
+    e.stopPropagation();
+    const dragTypes = Array.from(e.dataTransfer.types || []);
+    const hasExternalFiles = dragTypes.includes('Files');
+    const canDropInternal = activeDraggedItemPath
+      ? canMoveToFolder(activeDraggedItemPath, item.path)
+      : dragTypes.includes('application/x-urano-path');
+    if (hasExternalFiles || canDropInternal) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = hasExternalFiles ? 'copy' : 'move';
+      setIsDragTarget(true);
+    } else {
+      e.dataTransfer.dropEffect = 'none';
+      setIsDragTarget(false);
+    }
+  };
+
+  const handleFolderDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!item.isDir) return;
+    e.stopPropagation();
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setIsDragTarget(false);
+    }
+  };
+
+  const handleFolderDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    if (!item.isDir) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragTarget(false);
+    const fallbackDraggedPath = activeDraggedItemPath;
+    activeDraggedItemPath = null;
+
+    // Handle dropped files from OS
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      const files = Array.from(e.dataTransfer.files);
+      try {
+        let savedCount = 0;
+        const currentTree = useVaultStore.getState().fileTree;
+        for (const f of files) {
+          const check = validateFileName(f.name, {
+            parentDir: item.path,
+            existingItems: currentTree,
+          });
+          if (!check.valid) {
+            showNotice(check.error || t('fileTree.notices.invalidName'), 4000, 'error');
+            continue;
+          }
+          const fullPath = `${normalizePath(item.path)}/${check.fullFileName}`.replace(
+            /\/+/g,
+            '/'
+          );
+          await getStorageAdapter().writeBinary(fullPath, f);
+          savedCount++;
+        }
+        if (savedCount > 0) {
+          ctx?.setFolderOpen(item.path, true);
+          await useVaultStore.getState().refreshTree();
+          showNotice(
+            t('fileTree.notices.filesSaved', { count: savedCount }),
+            2000,
+            'success'
+          );
+        }
+      } catch (err: any) {
+        console.error('Error saving dropped files to folder:', err);
+        showNotice(err?.toString() || t('fileTree.notices.renameFileError'), 3000, 'error');
+      }
+      return;
+    }
+
+    const sourcePath =
+      e.dataTransfer.getData('application/x-urano-path') || fallbackDraggedPath || '';
+    if (sourcePath && canMoveToFolder(sourcePath, item.path)) {
+      try {
+        await moveItem(sourcePath, item.path);
+        ctx?.setFolderOpen(item.path, true);
+        showNotice(t('fileTree.notices.itemMoved'), 2000, 'success');
+      } catch (err: any) {
+        console.error('Error moving item into folder:', err);
+        showNotice(err?.toString() || t('fileTree.notices.renameFileError'), 3000, 'error');
+      }
+    }
+  };
+
   return (
-    <div className="flex flex-col">
+    <div
+      className="flex flex-col"
+      onDragOver={item.isDir ? handleFolderDragOver : undefined}
+      onDragLeave={item.isDir ? handleFolderDragLeave : undefined}
+      onDrop={item.isDir ? handleFolderDrop : undefined}
+    >
       <div
         ref={itemRef}
         tabIndex={0}
@@ -908,76 +1009,16 @@ const FileTreeItem: React.FC<FileTreeItemProps> = ({ item, depth }) => {
             ctx?.setRenamingPath(item.path);
           }
         }}
-        draggable={true}
+        draggable={!isRenaming}
         onDragStart={(e) => {
+          activeDraggedItemPath = item.path;
           e.dataTransfer.setData('text/plain', item.path);
           e.dataTransfer.setData('application/x-urano-path', item.path);
           e.dataTransfer.effectAllowed = 'copyMove';
         }}
-        onDragOver={(e) => {
-          if (item.isDir) {
-            e.preventDefault();
-            e.stopPropagation();
-            e.dataTransfer.dropEffect = 'move';
-            setIsDragTarget(true);
-          }
-        }}
-        onDragLeave={() => setIsDragTarget(false)}
-        onDrop={async (e) => {
-          if (!item.isDir) return;
-          e.preventDefault();
-          e.stopPropagation();
+        onDragEnd={() => {
+          activeDraggedItemPath = null;
           setIsDragTarget(false);
-
-          // Handle dropped files from OS
-          if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-            const files = Array.from(e.dataTransfer.files);
-            try {
-              let savedCount = 0;
-              const currentTree = useVaultStore.getState().fileTree;
-              for (const f of files) {
-                const check = validateFileName(f.name, {
-                  parentDir: item.path,
-                  existingItems: currentTree,
-                });
-                if (!check.valid) {
-                  showNotice(check.error || t('fileTree.notices.invalidName'), 4000, 'error');
-                  continue;
-                }
-                const fullPath = `${normalizePath(item.path)}/${check.fullFileName}`.replace(
-                  /\/+/g,
-                  '/'
-                );
-                await getStorageAdapter().writeBinary(fullPath, f);
-                savedCount++;
-              }
-              if (savedCount > 0) {
-                ctx?.setFolderOpen(item.path, true);
-                await useVaultStore.getState().refreshTree();
-                showNotice(
-                  t('fileTree.notices.filesSaved', { count: savedCount }),
-                  2000,
-                  'success'
-                );
-              }
-            } catch (err: any) {
-              console.error('Error saving dropped files to folder:', err);
-              showNotice(err?.toString() || t('fileTree.notices.renameFileError'), 3000, 'error');
-            }
-            return;
-          }
-
-          const sourcePath = e.dataTransfer.getData('application/x-urano-path');
-          if (sourcePath && canMoveToFolder(sourcePath, item.path)) {
-            try {
-              await moveItem(sourcePath, item.path);
-              ctx?.setFolderOpen(item.path, true);
-              showNotice(t('fileTree.notices.itemMoved'), 2000, 'success');
-            } catch (err: any) {
-              console.error('Error moving item into folder:', err);
-              showNotice(err?.toString() || t('fileTree.notices.renameFileError'), 3000, 'error');
-            }
-          }
         }}
         onClick={handleSelect}
         onContextMenu={handleContextMenu}
