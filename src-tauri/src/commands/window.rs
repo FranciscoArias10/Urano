@@ -289,6 +289,7 @@ pub async fn open_settings_window(
     .min_inner_size(600.0, 450.0)
     .resizable(true)
     .decorations(is_native)
+    .disable_drag_drop_handler()
     .theme(Some(tauri::Theme::Dark))
     .background_color(tauri::window::Color(30, 30, 30, 255));
 

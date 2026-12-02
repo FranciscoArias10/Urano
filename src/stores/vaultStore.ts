@@ -1660,13 +1660,18 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     const newPath = `${normTargetDir}/${fileName}`.replace(/\/+/g, '/');
     if (isSamePath(normSource, newPath)) return;
 
-    const { fileTree, activeFile, notesContentMap, activeVault, vaultName } = get();
+    const { fileTree, activeFile, isDirty, activeVault, vaultName } = get();
     const collision = findTreeItemByPath(fileTree, newPath);
     if (collision && normalizePath(collision.path).toLowerCase() === newPath.toLowerCase()) {
       throw new Error(t('vault.errors.nameExists'));
     }
 
-    const movedPairs = buildMovedFilePairs(fileTree, sourcePath, newPath);
+    if (isDirty && activeFile && isPathOrDescendant(activeFile, sourcePath)) {
+      await get().saveCurrentFile();
+    }
+
+    const latestState = get();
+    const movedPairs = buildMovedFilePairs(latestState.fileTree, sourcePath, newPath);
     const alwaysUpdate = useSettingsStore.getState().settings.alwaysUpdateLinks;
     const scanResult =
       activeVault && alwaysUpdate && movedPairs.length > 0
@@ -1680,7 +1685,15 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       renameImageInCache(pair.oldPath, pair.newPath);
     }
 
-    set(buildPrefixRenamePatch(sourcePath, newPath, fileTree, activeFile, notesContentMap));
+    set(
+      buildPrefixRenamePatch(
+        sourcePath,
+        newPath,
+        latestState.fileTree,
+        latestState.activeFile,
+        latestState.notesContentMap
+      )
+    );
     get().remapVaultBookmarks(sourcePath, newPath);
 
     if (scanResult && scanResult.changes.length > 0) {

@@ -25,6 +25,7 @@
         "closable": true,
         "fullscreen": false,
         "decorations": false,
+        "dragDropEnabled": false,
         "backgroundColor": "#1e1e1e",
         "theme": "Dark"
       }
