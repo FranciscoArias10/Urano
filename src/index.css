@@ -4,14 +4,6 @@
 @tailwind components;
 @tailwind utilities;
 
-:root,
-body.theme-dark,
-body.theme-light {
-  --font-interface: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", Ubuntu, sans-serif;
-  --font-text: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", Ubuntu, sans-serif;
-  --font-monospace: "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, monospace;
-}
-
 html, body, #root, button, input, select, textarea, .view-header, .workspace-tab-header, .view-header-title, .view-header-title-parent, .view-header-breadcrumb, .workspace-tab-header-inner-title, .inline-title {
   font-family: var(--font-interface);
 }
@@ -46,17 +38,9 @@ html, body, #root {
 
 
   --font-default: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-monospace-default: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, 'Cascadia Mono', 'Roboto Mono', monospace;
-  --font-interface-override: '';
-  --font-interface-theme: '';
+  --font-monospace-default: 'Cascadia Code', 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Consolas, monospace;
   --font-interface: var(--font-interface-override, var(--font-interface-theme, var(--font-default)));
-
-  --font-text-override: '';
-  --font-text-theme: '';
   --font-text: var(--font-text-override, var(--font-text-theme, var(--font-default)));
-
-  --font-monospace-override: '';
-  --font-monospace-theme: '';
   --font-monospace: var(--font-monospace-override, var(--font-monospace-theme, var(--font-monospace-default)));
 
   --font-ui-smaller: 12px;
@@ -135,6 +119,9 @@ html, body, #root {
    (Urano app.css declares the same aliases inside `body { }`.)
    ======================================================== */
 body {
+  --font-interface: var(--font-interface-override, var(--font-interface-theme, var(--font-default)));
+  --font-text: var(--font-text-override, var(--font-text-theme, var(--font-default)));
+  --font-monospace: var(--font-monospace-override, var(--font-monospace-theme, var(--font-monospace-default)));
   --divider-color: var(--background-modifier-border);
   --tab-container-background: var(--background-secondary-alt);
   --tab-background-active: var(--background-primary);
