@@ -73,6 +73,7 @@ export const HotkeysSettingsTab: React.FC<HotkeysSettingsTabProps> = ({ commands
     const handleKeyDown = (e: KeyboardEvent) => {
       e.preventDefault();
       e.stopPropagation();
+      e.stopImmediatePropagation();
 
       if (e.key === 'Escape') {
         if (recordingCmdId) setRecordingCmdId(null);
