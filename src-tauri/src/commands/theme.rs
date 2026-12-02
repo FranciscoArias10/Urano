@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,6 +48,73 @@ fn get_snippet_dirs(vault_path: &str) -> Vec<(PathBuf, &'static str)> {
     vec![
         (Path::new(vault_path).join(".urano").join("snippets"), "urano"),
     ]
+}
+
+fn is_safe_single_name(name: &str) -> bool {
+    let trimmed = name.trim();
+    if trimmed.is_empty()
+        || trimmed == "."
+        || trimmed == ".."
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains('\0')
+        || trimmed.contains("..")
+    {
+        return false;
+    }
+    let mut comps = Path::new(trimmed).components();
+    matches!(comps.next(), Some(Component::Normal(_))) && comps.next().is_none()
+}
+
+fn is_safe_repo_slug(repo: &str) -> bool {
+    let parts: Vec<&str> = repo.split('/').collect();
+    if parts.len() != 2 {
+        return false;
+    }
+    parts.iter().all(|part| {
+        !part.is_empty()
+            && *part != "."
+            && *part != ".."
+            && part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    })
+}
+
+fn find_theme_folder(dir: &Path, theme_name: &str) -> Option<PathBuf> {
+    if !dir.is_dir() {
+        return None;
+    }
+    let trimmed = theme_name.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    if is_safe_single_name(trimmed) {
+        let direct = dir.join(trimmed);
+        if direct.is_dir() && direct.parent() == Some(dir) {
+            return Some(direct);
+        }
+    }
+
+    let entries = fs::read_dir(dir).ok()?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if !p.is_dir() {
+            continue;
+        }
+        let manifest_file = p.join("manifest.json");
+        if manifest_file.is_file() {
+            if let Ok(str_data) = fs::read_to_string(&manifest_file) {
+                if let Ok(m) = serde_json::from_str::<RawManifest>(&str_data) {
+                    if m.name.as_deref().map(str::trim) == Some(trimmed) {
+                        return Some(p);
+                    }
+                }
+            }
+        }
+    }
+    None
 }
 
 /// Lista todos los temas instalados en `.urano/themes`.
@@ -125,49 +192,38 @@ pub fn list_installed_themes(vault_path: String) -> Result<Vec<InstalledTheme>, 
 /// Lee el contenido de `theme.css` para el tema especificado.
 #[tauri::command]
 pub fn read_theme_css(vault_path: String, theme_name: String) -> Result<String, String> {
+    if theme_name.contains('/') || theme_name.contains('\\') || theme_name.contains("..") {
+        return Err(format!("Nombre de tema inválido: {theme_name}"));
+    }
     for (dir, _) in get_theme_dirs(&vault_path) {
-        let css_file = dir.join(&theme_name).join("theme.css");
-        if css_file.is_file() {
-            return fs::read_to_string(&css_file).map_err(|e| e.to_string());
-        }
-        // También intentar coincidir por el nombre de la carpeta si es diferente
-        if dir.exists() {
-            if let Ok(entries) = fs::read_dir(&dir) {
-                for entry in entries.flatten() {
-                    let p = entry.path();
-                    if p.is_dir() {
-                        let manifest_file = p.join("manifest.json");
-                        if manifest_file.is_file() {
-                            if let Ok(str_data) = fs::read_to_string(&manifest_file) {
-                                if let Ok(m) = serde_json::from_str::<RawManifest>(&str_data) {
-                                    if m.name.as_deref() == Some(&theme_name) {
-                                        let c = p.join("theme.css");
-                                        if c.is_file() {
-                                            return fs::read_to_string(&c).map_err(|e| e.to_string());
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+        if let Some(theme_folder) = find_theme_folder(&dir, &theme_name) {
+            let css_file = theme_folder.join("theme.css");
+            if css_file.is_file() {
+                return fs::read_to_string(&css_file).map_err(|e| e.to_string());
             }
         }
     }
     Err(format!("No se encontró el tema: {theme_name}"))
 }
 
-/// Desinstala un tema eliminando su carpeta de la bóveda.
+/// Desinstala un tema eliminando su carpeta de la bóveda de forma segura.
 #[tauri::command]
 pub fn uninstall_theme(vault_path: String, theme_name: String) -> Result<(), String> {
+    if theme_name.contains('/') || theme_name.contains('\\') || theme_name.contains("..") {
+        return Err(format!("Nombre de tema inválido: {theme_name}"));
+    }
     for (dir, _) in get_theme_dirs(&vault_path) {
-        let theme_folder = dir.join(&theme_name);
-        if theme_folder.is_dir() {
-            fs::remove_dir_all(&theme_folder).map_err(|e| e.to_string())?;
+        if let Some(theme_folder) = find_theme_folder(&dir, &theme_name) {
+            let canon_dir = fs::canonicalize(&dir).map_err(|e| e.to_string())?;
+            let canon_target = fs::canonicalize(&theme_folder).map_err(|e| e.to_string())?;
+            if canon_target.parent() != Some(canon_dir.as_path()) {
+                return Err("Ruta de tema fuera del directorio de temas".to_string());
+            }
+            fs::remove_dir_all(&canon_target).map_err(|e| e.to_string())?;
             return Ok(());
         }
     }
-    Ok(())
+    Err(format!("No se encontró el tema: {theme_name}"))
 }
 
 /// Abre la carpeta `themes` en el explorador de archivos nativo del SO.
@@ -198,7 +254,12 @@ pub fn list_css_snippets(vault_path: String) -> Result<Vec<SnippetInfo>, String>
             if !path.is_file() {
                 continue;
             }
-            if path.extension().and_then(|e| e.to_str()) != Some("css") {
+            if !path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("css"))
+                .unwrap_or(false)
+            {
                 continue;
             }
 
@@ -227,11 +288,28 @@ pub fn list_css_snippets(vault_path: String) -> Result<Vec<SnippetInfo>, String>
 /// Lee el contenido CSS de un snippet.
 #[tauri::command]
 pub fn read_snippet_css(vault_path: String, snippet_name: String) -> Result<String, String> {
-    let filename = format!("{snippet_name}.css");
+    if !is_safe_single_name(&snippet_name) {
+        return Err(format!("Nombre de snippet inválido: {snippet_name}"));
+    }
     for (dir, _) in get_snippet_dirs(&vault_path) {
-        let file = dir.join(&filename);
-        if file.is_file() {
-            return fs::read_to_string(&file).map_err(|e| e.to_string());
+        let direct = dir.join(format!("{snippet_name}.css"));
+        if direct.is_file() {
+            return fs::read_to_string(&direct).map_err(|e| e.to_string());
+        }
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_file()
+                    && path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| e.eq_ignore_ascii_case("css"))
+                        .unwrap_or(false)
+                    && path.file_stem().and_then(|s| s.to_str()) == Some(snippet_name.as_str())
+                {
+                    return fs::read_to_string(&path).map_err(|e| e.to_string());
+                }
+            }
         }
     }
     Err(format!("No se encontró el snippet: {snippet_name}"))
@@ -253,7 +331,13 @@ pub async fn install_community_theme(
     theme_name: String,
     branch: Option<String>,
 ) -> Result<String, String> {
-    let target_dir = Path::new(&vault_path).join(".urano").join("themes").join(&theme_name);
+    if !is_safe_single_name(&theme_name) {
+        return Err(format!("Nombre de tema inválido: {theme_name}"));
+    }
+    if !is_safe_repo_slug(&repo) {
+        return Err(format!("Repositorio de tema inválido: {repo}"));
+    }
+    let target_dir = Path::new(&vault_path).join(".urano").join("themes").join(theme_name.trim());
     fs::create_dir_all(&target_dir).map_err(|e| format!("No se pudo crear la carpeta del tema: {e}"))?;
 
     let b = branch.unwrap_or_else(|| "HEAD".to_string());
@@ -282,4 +366,65 @@ pub async fn install_community_theme(
     }
 
     Ok(css_content)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_temp_vault(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "urano_theme_test_{}_{}",
+            label,
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join(".urano").join("themes")).unwrap();
+        fs::create_dir_all(dir.join(".urano").join("snippets")).unwrap();
+        dir
+    }
+
+    #[test]
+    fn uninstall_theme_blocks_path_traversal() {
+        let vault = make_temp_vault("traversal");
+        let marker = vault.join("keep.md");
+        fs::write(&marker, "important").unwrap();
+
+        let res = uninstall_theme(vault.to_string_lossy().into_owned(), "../..".to_string());
+        assert!(res.is_err());
+        assert!(marker.exists());
+
+        let _ = fs::remove_dir_all(&vault);
+    }
+
+    #[test]
+    fn uninstall_theme_matches_manifest_name_when_folder_differs() {
+        let vault = make_temp_vault("manifest_mismatch");
+        let folder = vault.join(".urano").join("themes").join("obsidian-minimal-repo");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("theme.css"), "body { color: red; }").unwrap();
+        fs::write(folder.join("manifest.json"), r#"{"name": "Minimal"}"#).unwrap();
+
+        let res = uninstall_theme(vault.to_string_lossy().into_owned(), "Minimal".to_string());
+        assert!(res.is_ok());
+        assert!(!folder.exists());
+
+        let _ = fs::remove_dir_all(&vault);
+    }
+
+    #[test]
+    fn snippets_support_uppercase_css_extension() {
+        let vault = make_temp_vault("uppercase_css");
+        let snippet_file = vault.join(".urano").join("snippets").join("Custom.CSS");
+        fs::write(&snippet_file, "body { opacity: 1; }").unwrap();
+
+        let list = list_css_snippets(vault.to_string_lossy().into_owned()).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].name, "Custom");
+
+        let css = read_snippet_css(vault.to_string_lossy().into_owned(), "Custom".to_string()).unwrap();
+        assert_eq!(css, "body { opacity: 1; }");
+
+        let _ = fs::remove_dir_all(&vault);
+    }
 }
