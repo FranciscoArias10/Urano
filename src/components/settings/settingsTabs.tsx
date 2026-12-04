@@ -64,6 +64,37 @@ import {
   PagePreviewContextKey,
   sanitizeConfigFolderOverride,
 } from '../../stores/settingsStore';
+import { useSyncStore } from '../../stores/syncStore';
+import { useLocaleStore } from '../../stores/localeStore';
+import { LanguageDropdown } from './LanguageDropdown';
+import { useVaultStore } from '../../stores/vaultStore';
+import { useNoticeStore } from '../common/Notice';
+import { themeService } from '../../services/themeService';
+import { invoke, convertFileSrc } from '@tauri-apps/api/core';
+import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
+import { ThemeSelectorControl, InstalledThemesRow } from './appearance/ThemeSelectorControl';
+import type { CommandItem } from '../palette/CommandPalette';
+import {
+  Toggle,
+  Dropdown,
+  SettingButton,
+  ExtraButton,
+  SettingLink,
+  TextInput,
+  Slider,
+  StatusPill,
+  HotkeyPill,
+} from './SettingControls';
+import { VaultFolderInput } from './VaultFolderInput';
+import { VaultNoteInput } from './VaultNoteInput';
+import {
+  HOTKEY_CATALOG,
+  getActiveHotkeys,
+} from '../../services/hotkeyRegistry';
+import {
+  DAILY_NOTE_PRESET_FORMATS,
+  formatDailyNoteDate,
+} from '../../utils/dailyNotesUtils';
 
 const ConfigFolderOverrideInput: React.FC<{
   value: string;
@@ -104,37 +135,57 @@ const ConfigFolderOverrideInput: React.FC<{
     />
   );
 };
-import { useSyncStore } from '../../stores/syncStore';
-import { useLocaleStore } from '../../stores/localeStore';
-import { LanguageDropdown } from './LanguageDropdown';
-import { useVaultStore } from '../../stores/vaultStore';
-import { useNoticeStore } from '../common/Notice';
-import { themeService } from '../../services/themeService';
-import { invoke, convertFileSrc } from '@tauri-apps/api/core';
-import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
-import { ThemeSelectorControl, InstalledThemesRow } from './appearance/ThemeSelectorControl';
-import type { CommandItem } from '../palette/CommandPalette';
-import {
-  Toggle,
-  Dropdown,
-  SettingButton,
-  ExtraButton,
-  SettingLink,
-  TextInput,
-  Slider,
-  StatusPill,
-  HotkeyPill,
-} from './SettingControls';
-import { VaultFolderInput } from './VaultFolderInput';
-import { VaultNoteInput } from './VaultNoteInput';
-import {
-  HOTKEY_CATALOG,
-  getActiveHotkeys,
-} from '../../services/hotkeyRegistry';
-import {
-  DAILY_NOTE_PRESET_FORMATS,
-  formatDailyNoteDate,
-} from '../../utils/dailyNotesUtils';
+
+const ClampedNumberInput: React.FC<{
+  value: number;
+  min: number;
+  max: number;
+  ariaLabel: string;
+  onCommit: (next: number) => void;
+}> = ({ value, min, max, ariaLabel, onCommit }) => {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const clampAndCommit = (raw: string) => {
+    const parsed = Number(raw);
+    const next =
+      raw.trim() === '' || !Number.isFinite(parsed)
+        ? value
+        : Math.min(max, Math.max(min, Math.round(parsed)));
+    setDraft(String(next));
+    if (next !== value) onCommit(next);
+  };
+
+  return (
+    <input
+      type="number"
+      min={min}
+      max={max}
+      value={draft}
+      aria-label={ariaLabel}
+      onChange={(e) => {
+        const nextRaw = e.target.value;
+        setDraft(nextRaw);
+        if (nextRaw.trim() !== '') {
+          const n = Number(nextRaw);
+          if (Number.isFinite(n) && n >= min && n <= max) {
+            onCommit(Math.round(n));
+          }
+        }
+      }}
+      onBlur={() => clampAndCommit(draft)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          clampAndCommit(draft);
+          (e.currentTarget as HTMLInputElement).blur();
+        }
+      }}
+    />
+  );
+};
 
 /* ----------------------------------------------------------------------------
  * Declarative tab definitions (mirrors Urano's `SettingTab.getSettingDefinitions`)
@@ -2330,19 +2381,12 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
           desc: t('fileRecovery.intervalDesc'),
           aliases: ['snapshot', 'interval', 'intervalo', 'captura', 'minutos'],
           control: (
-            <input
-              type="number"
+            <ClampedNumberInput
               min={1}
               max={1440}
               value={settings.fileRecoveryInterval}
-              onChange={(e) => {
-                if (e.target.value === '') return;
-                const n = Number(e.target.value);
-                if (Number.isFinite(n)) {
-                  setSetting('fileRecoveryInterval', Math.min(1440, Math.max(1, Math.round(n))));
-                }
-              }}
-              aria-label={t('fileRecovery.interval')}
+              onCommit={(n) => setSetting('fileRecoveryInterval', n)}
+              ariaLabel={t('fileRecovery.interval')}
             />
           ),
         },
@@ -2352,19 +2396,12 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
           desc: t('fileRecovery.historyDesc'),
           aliases: ['history', 'historial', 'longitud', 'días', 'days'],
           control: (
-            <input
-              type="number"
+            <ClampedNumberInput
               min={1}
               max={3650}
               value={settings.fileRecoveryHistoryLength}
-              onChange={(e) => {
-                if (e.target.value === '') return;
-                const n = Number(e.target.value);
-                if (Number.isFinite(n)) {
-                  setSetting('fileRecoveryHistoryLength', Math.min(3650, Math.max(1, Math.round(n))));
-                }
-              }}
-              aria-label={t('fileRecovery.history')}
+              onCommit={(n) => setSetting('fileRecoveryHistoryLength', n)}
+              ariaLabel={t('fileRecovery.history')}
             />
           ),
         },
