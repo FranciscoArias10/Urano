@@ -4,6 +4,7 @@ import { useT } from '../../stores/localeStore';
 
 interface Props {
   children: ReactNode;
+  fileKey?: string;
   noteName?: string;
   onOpenReadingMode?: () => void;
 }
@@ -99,13 +100,21 @@ export class EditorErrorBoundary extends Component<Props, State> {
   }
 
   componentDidUpdate(prevProps: Props) {
-    if (prevProps.noteName !== this.props.noteName && this.state.hasError) {
+    if (
+      (prevProps.fileKey !== this.props.fileKey || prevProps.noteName !== this.props.noteName) &&
+      this.state.hasError
+    ) {
       this.setState({ hasError: false, error: null, errorInfo: null });
     }
   }
 
   handleRetry = () => {
     this.setState({ hasError: false, error: null, errorInfo: null });
+  };
+
+  handleOpenReadingMode = () => {
+    this.setState({ hasError: false, error: null, errorInfo: null });
+    this.props.onOpenReadingMode?.();
   };
 
   render() {
@@ -115,7 +124,7 @@ export class EditorErrorBoundary extends Component<Props, State> {
           noteName={this.props.noteName}
           error={this.state.error}
           onRetry={this.handleRetry}
-          onOpenReadingMode={this.props.onOpenReadingMode}
+          onOpenReadingMode={this.props.onOpenReadingMode ? this.handleOpenReadingMode : undefined}
         />
       );
     }
