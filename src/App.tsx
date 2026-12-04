@@ -203,7 +203,9 @@ const MainApp: React.FC = () => {
     const activeView = getActiveEditorView();
     if (activeView) {
       const liveDoc = activeView.state.doc.toString();
-      useVaultStore.getState().updateContent(liveDoc);
+      if (liveDoc !== useVaultStore.getState().fileContent) {
+        useVaultStore.getState().updateContent(liveDoc);
+      }
     }
     setViewMode((mode) => {
       if (mode === 'reading') return lastEditingModeRef.current;
@@ -220,7 +222,9 @@ const MainApp: React.FC = () => {
     const activeView = getActiveEditorView();
     if (activeView) {
       const liveDoc = activeView.state.doc.toString();
-      useVaultStore.getState().updateContent(liveDoc);
+      if (liveDoc !== useVaultStore.getState().fileContent) {
+        useVaultStore.getState().updateContent(liveDoc);
+      }
     }
     if (targetMode !== 'reading') {
       lastEditingModeRef.current = targetMode;

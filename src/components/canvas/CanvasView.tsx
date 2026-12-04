@@ -2565,7 +2565,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({ filePath }) => {
               <path
                 className="canvas-arrow-head"
                 d="M 0 1.5 L 10 6 L 0 10.5 z"
-                fill="currentColor"
+                fill="context-stroke"
               />
             </marker>
           </defs>
