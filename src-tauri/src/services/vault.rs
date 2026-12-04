@@ -565,6 +565,56 @@ impl VaultService {
         }
     }
 
+    fn copy_entry_recursive(src: &Path, dst: &Path) -> Result<(), String> {
+        if src.is_dir() {
+            fs::create_dir_all(dst).map_err(|e| format!("Error al crear carpeta destino: {}", e))?;
+            for entry in fs::read_dir(src).map_err(|e| format!("Error al leer carpeta origen: {}", e))? {
+                let entry = entry.map_err(|e| e.to_string())?;
+                let child_src = entry.path();
+                let child_dst = dst.join(entry.file_name());
+                Self::copy_entry_recursive(&child_src, &child_dst)?;
+            }
+            Ok(())
+        } else {
+            if let Some(parent) = dst.parent() {
+                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            fs::copy(src, dst)
+                .map(|_| ())
+                .map_err(|e| format!("Error al copiar archivo entre discos: {}", e))
+        }
+    }
+
+    fn disambiguate_trash_target(new_path: &Path) -> PathBuf {
+        if !new_path.exists() {
+            return new_path.to_path_buf();
+        }
+        let parent = new_path.parent().unwrap_or_else(|| Path::new("."));
+        let file_name = new_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("trashed");
+        let (stem, ext) = match file_name.rsplit_once('.') {
+            Some((s, e)) if !s.is_empty() => (s, format!(".{}", e)),
+            _ => (file_name, String::new()),
+        };
+        for idx in 1..10_000 {
+            let candidate = parent.join(format!("{} {}{}", stem, idx, ext));
+            if !candidate.exists() {
+                return candidate;
+            }
+        }
+        parent.join(format!(
+            "{} {}{}",
+            stem,
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0),
+            ext
+        ))
+    }
+
     /// Renames or moves a file/folder, enforcing validation & allowing case-only rename of the same item
     pub fn rename_item(old_path: &Path, new_path: &Path) -> Result<(), String> {
         Self::ensure_no_traversal(old_path)?;
@@ -580,7 +630,12 @@ impl VaultService {
             .and_then(|n| n.to_str())
             == Some(".trash");
 
-        if !is_moving_to_trash {
+        let target_path = if is_moving_to_trash {
+            if let Some(trash_dir) = new_path.parent() {
+                let _ = fs::create_dir_all(trash_dir);
+            }
+            Self::disambiguate_trash_target(new_path)
+        } else {
             Self::validate_vault_path(new_path, false)?;
             if let Some(parent_name) = new_path
                 .parent()
@@ -591,16 +646,17 @@ impl VaultService {
                     return Err("El nombre de archivo no debe empezar con un punto.".to_string());
                 }
             }
-        }
+            new_path.to_path_buf()
+        };
 
         let same_case_insensitive =
-            Self::normalize_path_key(old_path) == Self::normalize_path_key(new_path);
+            Self::normalize_path_key(old_path) == Self::normalize_path_key(&target_path);
 
-        if !same_case_insensitive && new_path.exists() {
+        if !same_case_insensitive && target_path.exists() {
             return Err("Ya hay un archivo con ese nombre".to_string());
         }
 
-        match fs::rename(old_path, new_path) {
+        match fs::rename(old_path, &target_path) {
             Ok(()) => Ok(()),
             Err(primary_err) if same_case_insensitive => {
                 // Fallback 2-step rename for case-insensitive filesystems (e.g. FAT32/exFAT)
@@ -612,11 +668,22 @@ impl VaultService {
                 let tmp_path = parent.join(format!("__urano_case_rename_{}", nanos));
                 fs::rename(old_path, &tmp_path)
                     .map_err(|_| format!("Error al renombrar: {}", primary_err))?;
-                if let Err(second_err) = fs::rename(&tmp_path, new_path) {
+                if let Err(second_err) = fs::rename(&tmp_path, &target_path) {
                     let _ = fs::rename(&tmp_path, old_path);
                     return Err(format!("Error al renombrar: {}", second_err));
                 }
                 Ok(())
+            }
+            Err(e) if matches!(e.raw_os_error(), Some(17) | Some(18)) => {
+                // Cross-drive / cross-volume move fallback (Windows ERROR_NOT_SAME_DEVICE=17, POSIX EXDEV=18)
+                Self::copy_entry_recursive(old_path, &target_path)?;
+                if old_path.is_dir() {
+                    fs::remove_dir_all(old_path)
+                        .map_err(|err| format!("Error al limpiar carpeta origen tras mover: {}", err))
+                } else {
+                    fs::remove_file(old_path)
+                        .map_err(|err| format!("Error al limpiar archivo origen tras mover: {}", err))
+                }
             }
             Err(e) => Err(format!("Error al renombrar: {}", e)),
         }
@@ -778,6 +845,15 @@ mod tests {
 
         assert!(VaultService::rename_item(&lower_note, &upper_note).is_ok());
         assert!(VaultService::rename_item(&upper_note, &other_note).is_err());
+
+        // Moving two notes with the same name into `.trash` disambiguates instead of failing/overwriting
+        let trash_target = dir.join(".trash").join("Otra.md");
+        assert!(VaultService::rename_item(&other_note, &trash_target).is_ok());
+        let other_note_again = dir.join("Otra.md");
+        VaultService::create_file(&other_note_again).unwrap();
+        assert!(VaultService::rename_item(&other_note_again, &trash_target).is_ok());
+        assert!(dir.join(".trash").join("Otra.md").exists());
+        assert!(dir.join(".trash").join("Otra 1.md").exists());
 
         let _ = fs::remove_dir_all(&dir);
     }
