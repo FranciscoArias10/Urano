@@ -39,11 +39,15 @@ export const LanguageDropdown: React.FC<LanguageDropdownProps> = ({
   const typeaheadRef = useRef<{ text: string; at: number }>({ text: '', at: 0 });
   const listboxId = useId();
 
-  const selectedIndex = Math.max(
-    0,
-    languages.findIndex((l) => l.code === value)
-  );
-  const selected = languages[selectedIndex];
+  const exactIndex = languages.findIndex((l) => l.code === value);
+  const selectedIndex =
+    exactIndex !== -1
+      ? exactIndex
+      : Math.max(
+          0,
+          languages.findIndex((l) => l.code === 'en')
+        );
+  const selected = languages[selectedIndex] ?? { code: value, label: value, nativeName: value };
 
   // Al abrir, el idioma activo queda a la vista (centrado) de inmediato
   useLayoutEffect(() => {
