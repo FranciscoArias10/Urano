@@ -2677,6 +2677,7 @@ const MainApp: React.FC = () => {
             isFadingOut={isStartupFading}
           />
         )}
+        <NoticeContainer />
       </div>
     );
   }
