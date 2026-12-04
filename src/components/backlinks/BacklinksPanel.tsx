@@ -1,7 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { ArrowLeftRight, ArrowDownLeft, ArrowUpRight, FileText, ChevronRight, PlusCircle, X } from 'lucide-react';
 import { useT } from '../../stores/localeStore';
 import { useVaultStore } from '../../stores/vaultStore';
+import { useSettingsStore } from '../../stores/settingsStore';
 import { FileItem } from '../../types';
 import {
   createVaultLinkResolver,
@@ -178,7 +179,19 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
   onClose,
 }) => {
   const t = useT();
-  const [activeTab, setActiveTab] = useState<'incoming' | 'outgoing'>('incoming');
+  const backlinkEnabled = useSettingsStore((s) => s.settings.corePlugins.backlink);
+  const outgoingEnabled = useSettingsStore((s) => s.settings.corePlugins['outgoing-link']);
+  const [activeTab, setActiveTab] = useState<'incoming' | 'outgoing'>(() =>
+    backlinkEnabled ? 'incoming' : 'outgoing'
+  );
+
+  useEffect(() => {
+    if (!outgoingEnabled && activeTab === 'outgoing' && backlinkEnabled) {
+      setActiveTab('incoming');
+    } else if (!backlinkEnabled && activeTab === 'incoming' && outgoingEnabled) {
+      setActiveTab('outgoing');
+    }
+  }, [backlinkEnabled, outgoingEnabled, activeTab]);
   const storeFileTree = useVaultStore((s) => s.fileTree);
   const storeActiveVault = useVaultStore((s) => s.activeVault);
   const fileTree = propFileTree ?? storeFileTree;
@@ -262,29 +275,37 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
       </div>
 
       {/* Tabs: Incoming (Backlinks) vs Outgoing */}
-      <div className="grid grid-cols-2 p-1 gap-1 border-b border-urano-border bg-urano-sidebar">
-        <button
-          onClick={() => setActiveTab('incoming')}
-          className={`flex items-center justify-center gap-1.5 py-1.5 rounded text-[11px] font-medium transition-colors ${
-            activeTab === 'incoming'
-              ? 'bg-orange-600/20 text-orange-300 border border-orange-500/30'
-              : 'text-urano-muted hover:text-urano-text'
-          }`}
-        >
-          <ArrowDownLeft size={12} className="text-orange-400" />
-          <span>{t('backlinks.incoming', { count: incomingLinks.length })}</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('outgoing')}
-          className={`flex items-center justify-center gap-1.5 py-1.5 rounded text-[11px] font-medium transition-colors ${
-            activeTab === 'outgoing'
-              ? 'bg-orange-600/20 text-orange-300 border border-orange-500/30'
-              : 'text-urano-muted hover:text-urano-text'
-          }`}
-        >
-          <ArrowUpRight size={12} className="text-sky-400" />
-          <span>{t('backlinks.outgoing', { count: outgoingLinks.length })}</span>
-        </button>
+      <div
+        className={`grid ${
+          backlinkEnabled && outgoingEnabled ? 'grid-cols-2' : 'grid-cols-1'
+        } p-1 gap-1 border-b border-urano-border bg-urano-sidebar`}
+      >
+        {backlinkEnabled && (
+          <button
+            onClick={() => setActiveTab('incoming')}
+            className={`flex items-center justify-center gap-1.5 py-1.5 rounded text-[11px] font-medium transition-colors ${
+              activeTab === 'incoming'
+                ? 'bg-orange-600/20 text-orange-300 border border-orange-500/30'
+                : 'text-urano-muted hover:text-urano-text'
+            }`}
+          >
+            <ArrowDownLeft size={12} className="text-orange-400" />
+            <span>{t('backlinks.incoming', { count: incomingLinks.length })}</span>
+          </button>
+        )}
+        {outgoingEnabled && (
+          <button
+            onClick={() => setActiveTab('outgoing')}
+            className={`flex items-center justify-center gap-1.5 py-1.5 rounded text-[11px] font-medium transition-colors ${
+              activeTab === 'outgoing'
+                ? 'bg-orange-600/20 text-orange-300 border border-orange-500/30'
+                : 'text-urano-muted hover:text-urano-text'
+            }`}
+          >
+            <ArrowUpRight size={12} className="text-sky-400" />
+            <span>{t('backlinks.outgoing', { count: outgoingLinks.length })}</span>
+          </button>
+        )}
       </div>
 
       {/* Link Items List */}

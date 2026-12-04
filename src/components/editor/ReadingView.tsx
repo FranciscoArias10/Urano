@@ -20,6 +20,7 @@ import {
 } from '../../editor/tableExtension';
 import { openExternalUrl } from '../../editor/liveMarkdown';
 import { useVaultStore } from '../../stores/vaultStore';
+import { useSettingsStore } from '../../stores/settingsStore';
 import { resolveVaultLinkTarget } from '../../utils/pathUtils';
 import { useT } from '../../stores/localeStore';
 
@@ -798,6 +799,7 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
   footerContent,
 }) => {
   const t = useT();
+  const propertiesPluginEnabled = useSettingsStore((s) => s.settings.corePlugins.properties);
   const [copiedCodeKey, setCopiedCodeKey] = useState<string | null>(null);
 
   // 1. Parse YAML Frontmatter safely (keeps `---` if horizontal rule or unclosed)
@@ -910,8 +912,8 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
             </div>
           )}
 
-          {/* Frontmatter Metadata Container (respecting propertiesInDocument) */}
-          {propertiesInDocument === 'source' && rawFrontmatter !== null ? (
+          {/* Frontmatter Metadata Container (respecting properties core plugin & propertiesInDocument) */}
+          {propertiesPluginEnabled && propertiesInDocument === 'source' && rawFrontmatter !== null ? (
             <pre
               className="metadata-source-block markdown-rendered-codeblock"
               data-page-preview-area="properties"
@@ -919,6 +921,7 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
               <code>{`---\n${rawFrontmatter}\n---`}</code>
             </pre>
           ) : (
+            propertiesPluginEnabled &&
             propertiesInDocument !== 'hidden' &&
             frontmatter &&
             Object.keys(frontmatter).length > 0 && (

@@ -3058,7 +3058,7 @@ const MainApp: React.FC = () => {
         {/* ========================================================
             Right Sidebar: Backlinks & Outgoing Links Panel
             ======================================================== */}
-        {showBacklinks && corePlugins.backlink && (
+        {showBacklinks && (corePlugins.backlink || corePlugins['outgoing-link']) && (
           <BacklinksPanel
             activeFile={activeFile}
             activeFileName={activeFileName}
