@@ -1,9 +1,11 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { SettingsModal } from './SettingsModal';
 import { SyncLogsModal } from '../sync/SyncLogsModal';
+import { SyncConfigModal } from '../sync/SyncConfigModal';
 import { NoticeContainer, useNoticeStore } from '../common/Notice';
 import { useSettingsStore, URANO_ACCENT } from '../../stores/settingsStore';
 import { useVaultStore } from '../../stores/vaultStore';
+import { useSyncStore } from '../../stores/syncStore';
 import { applyBaseTheme, themeService } from '../../services/themeService';
 import { useT } from '../../stores/localeStore';
 import { invoke } from '@tauri-apps/api/core';
@@ -32,24 +34,20 @@ import {
 export const SettingsWindow: React.FC = () => {
   const t = useT();
   const settings = useSettingsStore((s) => s.settings);
+  const activeVault = useVaultStore((s) => s.activeVault);
+  const activeVaultName = useVaultStore((s) => s.vaultName);
   const [showLogs, setShowLogs] = useState(false);
   const showNotice = useNoticeStore((s) => s.showNotice);
 
   const settingsWindowTitle = useMemo(() => {
-    let vName = '';
-    if (typeof window !== 'undefined') {
+    let vName = activeVaultName || (activeVault ? activeVault.split(/[\\/]/).filter(Boolean).pop() : '') || '';
+    if (!vName && typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
       vName = urlParams.get('vault') || '';
     }
-    if (!vName) {
-      const vaultPath = useVaultStore.getState().activeVault;
-      vName =
-        useVaultStore.getState().vaultName ||
-        (vaultPath ? vaultPath.split(/[\\/]/).pop() : '') ||
-        '';
-    }
-    return vName ? `Preferencias - ${vName} - Urano` : 'Preferencias - Urano';
-  }, []);
+    const baseTitle = t('settings.windowTitle');
+    return vName ? `${baseTitle} - ${vName} - Urano` : `${baseTitle} - Urano`;
+  }, [activeVault, activeVaultName, t]);
 
   // Window title synchronization
   useEffect(() => {
@@ -100,17 +98,39 @@ export const SettingsWindow: React.FC = () => {
   }, [settings]);
 
   useEffect(() => {
-    const vault = useSettingsStore.getState().vaultPath || useVaultStore.getState().activeVault || '';
+    const vault = activeVault || useSettingsStore.getState().vaultPath || '';
     void themeService.applyThemeByName(vault, settings.cssTheme || '');
     void themeService.applySnippets(vault, settings.enabledCssSnippets || []);
-  }, [settings.cssTheme, settings.enabledCssSnippets]);
+  }, [activeVault, settings.cssTheme, settings.enabledCssSnippets]);
 
-  // Load vault-specific settings if activeVault is known
+  // Restore Google Drive auth + active vault on mount, and react to vault switches in MainApp
   useEffect(() => {
-    const vaultPath = useVaultStore.getState().activeVault;
-    if (vaultPath) {
-      useSettingsStore.getState().loadFromVault(vaultPath).catch(() => {});
-    }
+    void useSyncStore.getState().checkAuthStatus();
+
+    const applyVaultContext = (nextVault: string | null) => {
+      const clean = nextVault?.trim() || null;
+      const name = clean ? clean.split(/[\\/]/).filter(Boolean).pop() || null : null;
+      useVaultStore.setState({ activeVault: clean, vaultName: name, fileTree: [] });
+      useSyncStore.getState().syncVaultContext(clean);
+      if (clean) {
+        useSettingsStore.getState().loadFromVault(clean).catch(() => {});
+      } else {
+        useSettingsStore.setState({ vaultPath: null });
+      }
+    };
+
+    const initialVault =
+      (typeof localStorage !== 'undefined' ? localStorage.getItem('urano_last_vault') : null) ||
+      useVaultStore.getState().activeVault;
+    applyVaultContext(initialVault);
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'urano_last_vault') {
+        applyVaultContext(e.newValue);
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   const handleHelpClick = () => {
@@ -302,6 +322,7 @@ export const SettingsWindow: React.FC = () => {
           onOpenLocalesFolder={handleOpenLocalesFolder}
         />
       </div>
+      <SyncConfigModal />
       <SyncLogsModal isOpen={showLogs} onClose={() => setShowLogs(false)} />
       <NoticeContainer />
     </div>

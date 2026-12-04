@@ -48,6 +48,7 @@
     "language": "Language"
   },
   "settings": {
+    "windowTitle": "Settings",
     "tab": {
       "general": "General",
       "appearance": "Appearance",
