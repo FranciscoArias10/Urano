@@ -21,14 +21,21 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
         .on_window_event(|window, event| {
-            use tauri::Manager;
+            use tauri::{Emitter, Manager};
             if window.label() == "main" {
                 match event {
                     tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Moved(_) => {
                         commands::window::update_tracked_window_bounds(window);
                     }
-                    tauri::WindowEvent::CloseRequested { .. } => {
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
                         commands::window::persist_main_window_state(window.app_handle());
+                        if !commands::window::is_main_close_confirmed() {
+                            api.prevent_close();
+                            if window.emit("urano:request-main-close", ()).is_err() {
+                                commands::window::mark_main_close_confirmed();
+                                window.app_handle().exit(0);
+                            }
+                        }
                     }
                     tauri::WindowEvent::Destroyed => {
                         let app_handle = window.app_handle();

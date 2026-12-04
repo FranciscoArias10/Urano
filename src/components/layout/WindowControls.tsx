@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { Minus, Square, Copy, X } from 'lucide-react';
 import { useT } from '../../stores/localeStore';
 import { useVaultStore } from '../../stores/vaultStore';
+import { flushActiveCanvasIfNeeded } from '../canvas/CanvasView';
 
 /**
  * Native window controls backed by the Tauri window API.
@@ -78,6 +79,16 @@ export const WindowControls: React.FC = () => {
 
   const handleClose = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    try {
+      const current = getCurrentWindow();
+      if (current.label !== 'main') {
+        await current.close();
+        return;
+      }
+    } catch {
+      /* continue with main flush */
+    }
+    await flushActiveCanvasIfNeeded();
     const { isDirty, activeFile, saveCurrentFile } = useVaultStore.getState();
     if (isDirty && activeFile) {
       await saveCurrentFile();
@@ -85,15 +96,6 @@ export const WindowControls: React.FC = () => {
     try {
       const current = getCurrentWindow();
       if (current.label === 'main') {
-        try {
-          const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
-          const settingsWin = await WebviewWindow.getByLabel('settings');
-          if (settingsWin) {
-            await settingsWin.close().catch(() => {});
-          }
-        } catch {
-          /* ignore */
-        }
         await invoke('close_main_and_exit').catch(() => {});
         await current.close().catch(() => {});
       } else {

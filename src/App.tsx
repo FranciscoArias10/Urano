@@ -21,7 +21,7 @@ import { FileTree } from './components/vault/FileTree';
 import { Editor, getActiveEditorView } from './components/editor/Editor';
 import { EditorErrorBoundary } from './components/editor/EditorErrorBoundary';
 import { GraphView } from './components/graph/GraphView';
-import { CanvasView } from './components/canvas/CanvasView';
+import { CanvasView, flushActiveCanvasIfNeeded } from './components/canvas/CanvasView';
 import { BaseView } from './components/base/BaseView';
 import { ImageView } from './components/image/ImageView';
 import { clearImageBlobUrlCache } from './editor/imageExtension';
@@ -607,6 +607,7 @@ const MainApp: React.FC = () => {
   // Flush pending dirty edits before closing or unloading the main window
   useEffect(() => {
     const handleBeforeUnload = () => {
+      void flushActiveCanvasIfNeeded();
       const { isDirty, activeFile, saveCurrentFile } = useVaultStore.getState();
       if (isDirty && activeFile) {
         void saveCurrentFile();
@@ -616,7 +617,39 @@ const MainApp: React.FC = () => {
 
     let disposed = false;
     let unlistenClose: (() => void) | undefined;
+    let unlistenRequestClose: (() => void) | undefined;
     let isClosingAfterSave = false;
+
+    const flushAndExitMain = async () => {
+      if (isClosingAfterSave) return;
+      isClosingAfterSave = true;
+      await flushActiveCanvasIfNeeded();
+      const activeView = getActiveEditorView();
+      if (activeView) {
+        const liveDoc = activeView.state.doc.toString();
+        if (liveDoc !== useVaultStore.getState().fileContent) {
+          useVaultStore.getState().updateContent(liveDoc);
+        }
+      }
+      const { isDirty, activeFile, saveCurrentFile } = useVaultStore.getState();
+      if (isDirty && activeFile) {
+        await saveCurrentFile();
+      }
+      await invoke('close_main_and_exit').catch(() => {});
+    };
+
+    import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        listen('urano:request-main-close', () => {
+          void flushAndExitMain();
+        })
+      )
+      .then((fn) => {
+        if (disposed) fn();
+        else unlistenRequestClose = fn;
+      })
+      .catch(() => {});
+
     import('@tauri-apps/api/window')
       .then(({ getCurrentWindow }) => {
         if (disposed) return;
@@ -625,13 +658,8 @@ const MainApp: React.FC = () => {
         win
           .onCloseRequested(async (event) => {
             if (isClosingAfterSave) return;
-            const { isDirty, activeFile, saveCurrentFile } = useVaultStore.getState();
-            if (isDirty && activeFile) {
-              event.preventDefault();
-              isClosingAfterSave = true;
-              await saveCurrentFile();
-              await invoke('close_main_and_exit').catch(() => win.destroy());
-            }
+            event.preventDefault();
+            await flushAndExitMain();
           })
           .then((fn) => {
             if (disposed) {
@@ -648,6 +676,7 @@ const MainApp: React.FC = () => {
       disposed = true;
       window.removeEventListener('beforeunload', handleBeforeUnload);
       if (unlistenClose) unlistenClose();
+      if (unlistenRequestClose) unlistenRequestClose();
     };
   }, []);
 

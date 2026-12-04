@@ -1,5 +1,16 @@
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+
+static MAIN_CLOSE_CONFIRMED: AtomicBool = AtomicBool::new(false);
+
+pub fn is_main_close_confirmed() -> bool {
+    MAIN_CLOSE_CONFIRMED.load(Ordering::SeqCst)
+}
+
+pub fn mark_main_close_confirmed() {
+    MAIN_CLOSE_CONFIRMED.store(true, Ordering::SeqCst);
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -220,7 +231,14 @@ pub fn close_window(window: tauri::Window) {
 
 #[tauri::command]
 pub fn close_main_and_exit(app: tauri::AppHandle) {
+    use tauri::Manager;
+    mark_main_close_confirmed();
     persist_main_window_state(&app);
+    for (label, w) in app.webview_windows() {
+        if label != "main" {
+            let _ = w.close();
+        }
+    }
     app.exit(0);
 }
 
