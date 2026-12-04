@@ -2933,6 +2933,7 @@ const MainApp: React.FC = () => {
               <ImageView filePath={activeFile || activeTab?.filePath || ''} />
             ) : activeFile ? (
               <EditorErrorBoundary
+                fileKey={activeFile}
                 noteName={activeFileName || t('common.untitled')}
                 onOpenReadingMode={() => handleChangeViewMode('reading')}
               >
