@@ -369,10 +369,20 @@ const LOCAL_STORAGE_KEY = 'urano_settings';
 /** Key read by `linkRefactorService.getAlwaysUpdateLinksPref()`; kept in sync. */
 const LINKS_PREF_KEY = 'urano_always_update_links';
 
+export function sanitizeConfigFolderOverride(raw?: string | null): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return '';
+  if (trimmed === '.' || trimmed === '..' || /[/\\:*?"<>|\0]/.test(trimmed) || trimmed.includes('..')) {
+    return '';
+  }
+  const normalized = trimmed.startsWith('.') ? trimmed : `.${trimmed}`;
+  const clean = normalized.replace(/[.\s]+$/, '');
+  if (!clean || clean === '.' || clean === '..') return '';
+  return clean;
+}
+
 export function getConfigFolder(settings?: UranoSettings | null): string {
-  const raw = settings?.configFolderOverride?.trim();
-  if (!raw) return '.urano';
-  return raw.startsWith('.') ? raw : `.${raw}`;
+  return sanitizeConfigFolderOverride(settings?.configFolderOverride) || '.urano';
 }
 
 /** Normalizes pagePreviewRequireCtrl from persisted object or legacy boolean. */
