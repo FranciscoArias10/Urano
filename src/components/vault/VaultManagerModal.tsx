@@ -7,6 +7,7 @@ import { UranoLogo } from '../common/UranoLogo';
 import { useT } from '../../stores/localeStore';
 import { useVaultStore } from '../../stores/vaultStore';
 import { useSyncStore } from '../../stores/syncStore';
+import { useNoticeStore } from '../common/Notice';
 import { RecentVaultsList } from './RecentVaultsList';
 import { VaultActionsCard } from './VaultActionsCard';
 import { CreateVaultForm } from './CreateVaultForm';
@@ -24,6 +25,7 @@ export const VaultManagerModal: React.FC<VaultManagerModalProps> = ({
   standalone = false,
 }) => {
   const t = useT();
+  const showNotice = useNoticeStore((s) => s.showNotice);
   const {
     activeVault,
     recentVaults,
@@ -68,7 +70,12 @@ export const VaultManagerModal: React.FC<VaultManagerModalProps> = ({
         title: t('vaultManager.remote.chooseFolder', { name: remoteVault.name }),
       });
       if (selected && typeof selected === 'string') {
-        const destPath = `${normalizePath(selected)}/${remoteVault.name}`;
+        const safeFolderName =
+          remoteVault.name
+            .replace(/[/\\:*?"<>|]/g, '_')
+            .replace(/^\.+|\.+$/g, '')
+            .trim() || 'Urano Vault';
+        const destPath = `${normalizePath(selected)}/${safeFolderName}`;
         setDownloadingVaultId(remoteVault.id);
         const success = await downloadRemoteVault(remoteVault.id, destPath);
         setDownloadingVaultId(null);
@@ -80,6 +87,7 @@ export const VaultManagerModal: React.FC<VaultManagerModalProps> = ({
     } catch (err) {
       setDownloadingVaultId(null);
       console.error('Error al descargar bóveda remota:', err);
+      showNotice(err instanceof Error ? err.message : String(err), 4000, 'error');
     }
   };
 
@@ -130,6 +138,7 @@ export const VaultManagerModal: React.FC<VaultManagerModalProps> = ({
       }
     } catch (err) {
       console.error('Error opening folder as vault:', err);
+      showNotice(err instanceof Error ? err.message : String(err), 4000, 'error');
     }
   };
 
@@ -145,6 +154,7 @@ export const VaultManagerModal: React.FC<VaultManagerModalProps> = ({
       await invoke('open_path', { path });
     } catch (err) {
       console.error('Error opening path in explorer:', err);
+      showNotice(err instanceof Error ? err.message : String(err), 4000, 'error');
     }
   };
 
@@ -165,6 +175,7 @@ export const VaultManagerModal: React.FC<VaultManagerModalProps> = ({
       }
     } catch (err) {
       console.error('Error moving vault:', err);
+      showNotice(err instanceof Error ? err.message : String(err), 4000, 'error');
     }
   };
 
@@ -290,9 +301,12 @@ export const VaultManagerModal: React.FC<VaultManagerModalProps> = ({
               onCreateClick={() => setView('create')}
               onOpenFolderClick={handleOpenFolderAsVault}
               onSyncClick={handleSyncClick}
-              onHelpClick={() =>
-                window.open('https://github.com/FranciscoArias10/Urano', '_blank', 'noopener')
-              }
+              onHelpClick={() => {
+                const helpUrl = 'https://github.com/FranciscoArias10/Urano';
+                invoke('open_path', { path: helpUrl }).catch(() => {
+                  window.open(helpUrl, '_blank', 'noopener');
+                });
+              }}
             />
           ) : view === 'create' ? (
             <div className="w-full max-w-[460px] bg-urano-bg border border-urano-border rounded-[10px] px-5 py-1">
