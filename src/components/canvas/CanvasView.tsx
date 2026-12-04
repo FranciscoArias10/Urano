@@ -23,6 +23,14 @@ import { validateVaultRelativePath } from '../../utils/fileNameValidation';
 import { normalizePath } from '../../utils/pathUtils';
 import { useNoticeStore } from '../common/Notice';
 import { useT } from '../../stores/localeStore';
+
+let activeCanvasFlushHandler: (() => Promise<void>) | null = null;
+
+export async function flushActiveCanvasIfNeeded(): Promise<void> {
+  if (activeCanvasFlushHandler) {
+    await activeCanvasFlushHandler();
+  }
+}
 import {
   CanvasNode,
   CanvasEdge,
@@ -475,7 +483,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({ filePath }) => {
   /* Persistencia                                                         */
   /* ------------------------------------------------------------------ */
 
-  const flushPendingCanvasSave = useCallback(() => {
+  const flushPendingCanvasSave = useCallback(async () => {
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current);
       saveTimeoutRef.current = null;
@@ -487,14 +495,20 @@ export const CanvasView: React.FC<CanvasViewProps> = ({ filePath }) => {
     if (isSamePath(useVaultStore.getState().activeFile, targetPath)) {
       updateContent(serialized);
     }
-    invoke('write_file', { filePath: targetPath, content: serialized }).catch((e) => {
+    try {
+      await invoke('write_file', { filePath: targetPath, content: serialized });
+    } catch (e) {
       console.error('Error al guardar canvas pendiente en disco:', e);
-    });
+    }
   }, [updateContent]);
 
   useEffect(() => {
+    activeCanvasFlushHandler = flushPendingCanvasSave;
     return () => {
-      flushPendingCanvasSave();
+      if (activeCanvasFlushHandler === flushPendingCanvasSave) {
+        activeCanvasFlushHandler = null;
+      }
+      void flushPendingCanvasSave();
     };
   }, [flushPendingCanvasSave]);
 
