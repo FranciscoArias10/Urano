@@ -2688,14 +2688,6 @@ const MainApp: React.FC = () => {
         <div
           className="titlebar"
           data-tauri-drag-region
-          onDoubleClick={async () => {
-            try {
-              const { getCurrentWindow } = await import('@tauri-apps/api/window');
-              await getCurrentWindow().toggleMaximize();
-            } catch {
-              await invoke('toggle_maximize_window').catch(() => {});
-            }
-          }}
         >
           <div className="titlebar-inner" data-tauri-drag-region>
             <div className="titlebar-text" data-tauri-drag-region>

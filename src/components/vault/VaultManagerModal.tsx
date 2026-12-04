@@ -191,13 +191,6 @@ export const VaultManagerModal: React.FC<VaultManagerModalProps> = ({
           <div
             className="absolute top-0 left-0 right-0 h-10 z-0"
             data-tauri-drag-region
-            onDoubleClick={async () => {
-              try {
-                await getCurrentWindow().toggleMaximize();
-              } catch {
-                await invoke('toggle_maximize_window').catch(() => {});
-              }
-            }}
           />
         )}
         {/* Left Column: Recent Vaults List */}

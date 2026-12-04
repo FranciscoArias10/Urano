@@ -16,8 +16,6 @@ import { UranoMenu, MenuItemData } from '../common/UranoMenu';
 import { WindowControls } from '../layout/WindowControls';
 import { useT } from '../../stores/localeStore';
 import { useSettingsStore } from '../../stores/settingsStore';
-import { getCurrentWindow } from '@tauri-apps/api/window';
-import { invoke } from '@tauri-apps/api/core';
 
 export interface TabItem {
   id: string;
@@ -215,18 +213,6 @@ export const TabBar: React.FC<TabBarProps> = ({
         <div
           className="workspace-tab-header-container"
           data-tauri-drag-region
-          onDoubleClick={async (e) => {
-            if (
-              e.target === e.currentTarget ||
-              (e.target as HTMLElement).classList.contains('workspace-tab-header-spacer')
-            ) {
-              try {
-                await getCurrentWindow().toggleMaximize();
-              } catch {
-                await invoke('toggle_maximize_window').catch(() => {});
-              }
-            }
-          }}
         >
           {/* Tabs ------------------------------------------------------ */}
           <div className="workspace-tab-header-container-inner">
