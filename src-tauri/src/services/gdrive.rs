@@ -154,11 +154,12 @@ impl GDriveClient {
         let url = "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,md5Checksum,modifiedTime";
 
         let mut headers = HeaderMap::new();
-        headers.insert(AUTHORIZATION, HeaderValue::from_str(&format!("Bearer {}", token)).unwrap());
-        headers.insert(
-            CONTENT_TYPE,
-            HeaderValue::from_str(&format!("multipart/related; boundary={}", boundary)).unwrap(),
-        );
+        let auth_val = HeaderValue::from_str(&format!("Bearer {}", token))
+            .map_err(|e| format!("Token de autorización inválido: {}", e))?;
+        let ct_val = HeaderValue::from_str(&format!("multipart/related; boundary={}", boundary))
+            .map_err(|e| format!("Cabecera multipart inválida: {}", e))?;
+        headers.insert(AUTHORIZATION, auth_val);
+        headers.insert(CONTENT_TYPE, ct_val);
 
         let resp = self
             .client
