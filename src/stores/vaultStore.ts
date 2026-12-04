@@ -500,9 +500,9 @@ export function sortFileTree(items: FileItem[], order: SortOrder): FileItem[] {
       case 'mtime-asc':
         return (a.mtime || 0) - (b.mtime || 0);
       case 'ctime-desc':
-        return (b.mtime || 0) - (a.mtime || 0);
+        return (b.ctime ?? b.mtime ?? 0) - (a.ctime ?? a.mtime ?? 0);
       case 'ctime-asc':
-        return (a.mtime || 0) - (b.mtime || 0);
+        return (a.ctime ?? a.mtime ?? 0) - (b.ctime ?? b.mtime ?? 0);
       default:
         return a.name.localeCompare(b.name, undefined, { numeric: true });
     }

@@ -22,6 +22,7 @@ pub struct FileItem {
     pub is_dir: bool,
     pub children: Option<Vec<FileItem>>,
     pub mtime: Option<u64>,
+    pub ctime: Option<u64>,
     pub size: Option<u64>,
 }
 
@@ -428,6 +429,12 @@ impl VaultService {
                 .ok()
                 .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
                 .map(|d| d.as_secs());
+            let ctime = metadata
+                .created()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .or(mtime);
             let size = if is_dir { None } else { Some(metadata.len()) };
 
             if is_dir {
@@ -439,6 +446,7 @@ impl VaultService {
                     is_dir: true,
                     children: Some(children),
                     mtime,
+                    ctime,
                     size,
                 });
             } else {
@@ -452,6 +460,7 @@ impl VaultService {
                         is_dir: false,
                         children: None,
                         mtime,
+                        ctime,
                         size,
                     });
                 }
