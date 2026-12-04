@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { FileItem, SortOrder, BookmarkItem } from '../types';
-import { isImagePath } from '../services/storageAdapter';
+import { isImagePath, getStorageAdapter } from '../services/storageAdapter';
 import { renameImageInCache, clearImageBlobUrlCache } from '../editor/imageExtension';
 import { useSettingsStore, resolveNewFileDir, resolveNewCanvasDir } from './settingsStore';
 import { useSyncStore } from './syncStore';
@@ -1723,15 +1723,19 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     return fullPath;
   },
 
-  // Duplicate a note
+  // Duplicate a note or binary vault file
   duplicateNote: async (filePath: string): Promise<string> => {
-    const { fileTree, refreshTree, selectFile } = get();
+    const { activeFile, isDirty, refreshTree, selectFile } = get();
+    if (isDirty && activeFile && isSamePath(activeFile, filePath)) {
+      await get().saveCurrentFile();
+    }
+    const { fileTree } = get();
     const normFilePath = normalizePath(filePath);
     const lastSlash = normFilePath.lastIndexOf('/');
     const parentDir = lastSlash !== -1 ? normFilePath.substring(0, lastSlash) : '';
     const fileName = lastSlash !== -1 ? normFilePath.substring(lastSlash + 1) : normFilePath;
     const dotIdx = fileName.lastIndexOf('.');
-    const ext = dotIdx > 0 ? fileName.substring(dotIdx) : '.md';
+    const ext = dotIdx > 0 ? fileName.substring(dotIdx) : '';
     const baseName = dotIdx > 0 ? fileName.substring(0, dotIdx) : fileName;
 
     const existingNames = collectExistingNamesInDir(fileTree, parentDir);
@@ -1744,11 +1748,19 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     }
 
     const newPath = (parentDir ? `${parentDir}/${candidate}` : candidate).replace(/\/+/g, '/');
-    const content = await invoke<string>('read_file', { filePath });
+    const isTextNote = /\.(md|markdown|canvas|base|txt|json|css)$/i.test(fileName) || ext === '';
+    if (isTextNote && !isImagePath(filePath)) {
+      const content = await invoke<string>('read_file', { filePath });
+      await invoke('create_file', { filePath: newPath });
+      await invoke('write_file', { filePath: newPath, content });
+    } else {
+      const blob = await getStorageAdapter().readBinary(filePath);
+      await getStorageAdapter().writeBinary(newPath, blob);
+    }
 
-    await invoke('create_file', { filePath: newPath });
-    await invoke('write_file', { filePath: newPath, content });
     await refreshTree();
+    get().loadAllNotesContent();
+    triggerAutoSync(get().activeVault, get().vaultName);
     await selectFile(newPath);
 
     return newPath;
