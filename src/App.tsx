@@ -886,6 +886,12 @@ const MainApp: React.FC = () => {
     return () => window.removeEventListener('urano:refresh-tree', onRefresh);
   }, [refreshTree]);
 
+  // Refresh FileTree when file-listing settings change (including from standalone SettingsWindow)
+  useEffect(() => {
+    if (!activeVault) return;
+    refreshTree().catch(() => {});
+  }, [activeVault, settings.detectAllFileExtensions, settings.configFolderOverride, refreshTree]);
+
   // Periodic File Recovery snapshot ticker (recordSnapshot enforces fileRecoveryInterval internally)
   useEffect(() => {
     if (!activeVault || !corePlugins['file-recovery']) return;

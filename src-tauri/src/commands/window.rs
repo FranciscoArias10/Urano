@@ -249,7 +249,10 @@ pub fn set_window_decorations(
     decorations: bool,
 ) -> Result<(), String> {
     use tauri::Manager;
-    window.set_decorations(decorations).map_err(|e| e.to_string())?;
+    let _ = window.set_decorations(decorations);
+    for (_, w) in app.webview_windows() {
+        let _ = w.set_decorations(decorations);
+    }
     if let Ok(config_dir) = app.path().app_config_dir() {
         let _ = std::fs::create_dir_all(&config_dir);
         let style_path = config_dir.join("window_frame_style.txt");
@@ -327,15 +330,22 @@ pub fn set_custom_window_icon(
     window: tauri::Window,
     icon_path: Option<String>,
 ) -> Result<(), String> {
+    use tauri::Manager;
     if let Some(path_str) = icon_path {
         let decoded = image::open(&path_str)
             .map_err(|e| format!("No se pudo cargar el icono desde {path_str}: {e}"))?
             .to_rgba8();
         let (width, height) = decoded.dimensions();
-        let img = tauri::image::Image::new_owned(decoded.into_raw(), width, height);
-        window.set_icon(img).map_err(|e| e.to_string())?;
+        let raw = decoded.into_raw();
+        let _ = window.set_icon(tauri::image::Image::new_owned(raw.clone(), width, height));
+        for (_, w) in app.webview_windows() {
+            let _ = w.set_icon(tauri::image::Image::new_owned(raw.clone(), width, height));
+        }
     } else if let Some(default_icon) = app.default_window_icon() {
-        window.set_icon(default_icon.clone()).map_err(|e| e.to_string())?;
+        let _ = window.set_icon(default_icon.clone());
+        for (_, w) in app.webview_windows() {
+            let _ = w.set_icon(default_icon.clone());
+        }
     }
     Ok(())
 }
