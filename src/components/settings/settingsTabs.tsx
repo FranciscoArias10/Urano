@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   CircleUser,
   Palette,
@@ -62,7 +62,48 @@ import {
   CanvasCardLabel,
   NoteComposerAfterExtract,
   PagePreviewContextKey,
+  sanitizeConfigFolderOverride,
 } from '../../stores/settingsStore';
+
+const ConfigFolderOverrideInput: React.FC<{
+  value: string;
+  placeholder: string;
+  ariaLabel: string;
+  onCommit: (next: string) => void;
+}> = ({ value, placeholder, ariaLabel, onCommit }) => {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  const commit = () => {
+    const clean = sanitizeConfigFolderOverride(draft);
+    setDraft(clean);
+    if (clean !== value) {
+      onCommit(clean);
+    }
+  };
+
+  return (
+    <input
+      type="text"
+      value={draft}
+      placeholder={placeholder}
+      aria-label={ariaLabel}
+      spellCheck={false}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commit();
+          (e.currentTarget as HTMLInputElement).blur();
+        }
+      }}
+      className="setting-override-config-input"
+    />
+  );
+};
 import { useSyncStore } from '../../stores/syncStore';
 import { useLocaleStore } from '../../stores/localeStore';
 import { LanguageDropdown } from './LanguageDropdown';
@@ -1745,19 +1786,11 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
             ),
             aliases: ['config', 'configuration', 'configuración', 'override', 'carpeta'],
             control: (
-              <input
-                type="text"
+              <ConfigFolderOverrideInput
                 value={settings.configFolderOverride || ''}
                 placeholder={t('files.configFolderPlaceholder')}
-                aria-label={t('files.configFolderOverride')}
-                onChange={(e) => setSetting('configFolderOverride', e.target.value)}
-                onBlur={(e) => {
-                  const trimmed = e.target.value.trim();
-                  if (trimmed && !trimmed.startsWith('.')) {
-                    setSetting('configFolderOverride', `.${trimmed}`);
-                  }
-                }}
-                className="setting-override-config-input"
+                ariaLabel={t('files.configFolderOverride')}
+                onCommit={(next) => setSetting('configFolderOverride', next)}
               />
             ),
           },
