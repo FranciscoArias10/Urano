@@ -52,9 +52,32 @@ pub fn write_file_binary(file_path: String, data: Vec<u8>) -> Result<(), String>
 
 /// Returns the clipboard image as PNG bytes (empty body when the clipboard
 /// holds no image). The body travels as raw binary, never as a JSON array.
+#[cfg(any(
+    target_os = "linux",
+    target_os = "dragonfly",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd"
+))]
 #[tauri::command]
 pub fn read_clipboard_image() -> Result<Response, String> {
     Ok(Response::new(read_clipboard_png().unwrap_or_default()))
+}
+
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "dragonfly",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd"
+)))]
+#[tauri::command]
+pub async fn read_clipboard_image() -> Result<Response, String> {
+    let bytes = tokio::task::spawn_blocking(read_clipboard_png)
+        .await
+        .map_err(|e| format!("Error leyendo portapapeles: {e}"))?
+        .unwrap_or_default();
+    Ok(Response::new(bytes))
 }
 
 /// Linux: ask GTK for the clipboard's `image/png` target directly. The clipboard
