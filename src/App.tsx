@@ -394,10 +394,21 @@ const MainApp: React.FC = () => {
   }, [settings.backlinkInDocument, clearEmbeddedBacklinksOverrides]);
 
   useEffect(() => {
-    if (!corePlugins.bookmarks && sidebarTab === 'bookmarks') {
-      setSidebarTab('files');
+    const isTabEnabled = (tab: 'files' | 'search' | 'bookmarks') => {
+      if (tab === 'files') return corePlugins['file-explorer'];
+      if (tab === 'search') return corePlugins['global-search'];
+      return corePlugins.bookmarks;
+    };
+    if (!isTabEnabled(sidebarTab)) {
+      const fallback = (['files', 'search', 'bookmarks'] as const).find(isTabEnabled);
+      if (fallback) setSidebarTab(fallback);
     }
-  }, [corePlugins.bookmarks, sidebarTab]);
+  }, [
+    corePlugins['file-explorer'],
+    corePlugins['global-search'],
+    corePlugins.bookmarks,
+    sidebarTab,
+  ]);
 
   // Community language packs (.urano/locales/*.json) of the active vault
   const loadVaultLocales = useLocaleStore((s) => s.loadVaultLocales);
@@ -2768,30 +2779,34 @@ const MainApp: React.FC = () => {
               {/* 2. Las 3 pestañas superiores del panel lateral */}
               <div className="flex items-center gap-1">
                 {/* Archivos */}
-                <Tooltip content={t('app.sidebar.files')} position="bottom">
-                  <button
-                    onClick={() => setSidebarTab('files')}
-                    className={`clickable-icon nav-action-button p-1 rounded ${
-                      sidebarTab === 'files' ? 'is-active' : ''
-                    }`}
-                    aria-label={t('app.sidebar.files')}
-                  >
-                    <Folder size={17} />
-                  </button>
-                </Tooltip>
+                {corePlugins['file-explorer'] && (
+                  <Tooltip content={t('app.sidebar.files')} position="bottom">
+                    <button
+                      onClick={() => setSidebarTab('files')}
+                      className={`clickable-icon nav-action-button p-1 rounded ${
+                        sidebarTab === 'files' ? 'is-active' : ''
+                      }`}
+                      aria-label={t('app.sidebar.files')}
+                    >
+                      <Folder size={17} />
+                    </button>
+                  </Tooltip>
+                )}
 
                 {/* Buscar */}
-                <Tooltip content={t('app.sidebar.search')} position="bottom">
-                  <button
-                    onClick={() => setSidebarTab('search')}
-                    className={`clickable-icon nav-action-button p-1 rounded ${
-                      sidebarTab === 'search' ? 'is-active' : ''
-                    }`}
-                    aria-label={t('app.sidebar.search')}
-                  >
-                    <Search size={17} />
-                  </button>
-                </Tooltip>
+                {corePlugins['global-search'] && (
+                  <Tooltip content={t('app.sidebar.search')} position="bottom">
+                    <button
+                      onClick={() => setSidebarTab('search')}
+                      className={`clickable-icon nav-action-button p-1 rounded ${
+                        sidebarTab === 'search' ? 'is-active' : ''
+                      }`}
+                      aria-label={t('app.sidebar.search')}
+                    >
+                      <Search size={17} />
+                    </button>
+                  </Tooltip>
+                )}
 
                 {/* Marcadores / Bookmarks */}
                 {corePlugins.bookmarks && (
@@ -2812,12 +2827,12 @@ const MainApp: React.FC = () => {
 
             {/* Panel View Content */}
             <div className="flex-1 overflow-hidden flex flex-col min-h-0">
-              {sidebarTab === 'files' && (
+              {sidebarTab === 'files' && corePlugins['file-explorer'] && (
                 <div className="flex-1 overflow-y-auto">
                   <FileTree items={fileTree} onOpenInNewTab={handleOpenInNewTab} onOpenFile={handleOpenFile} />
                 </div>
               )}
-              {sidebarTab === 'search' && (
+              {sidebarTab === 'search' && corePlugins['global-search'] && (
                 <div className="flex-1 overflow-hidden">
                   <GlobalSearchPanel onOpenFile={handleOpenFile} />
                 </div>
@@ -2986,48 +3001,54 @@ const MainApp: React.FC = () => {
                     <span className="empty-state-action-hotkey">Ctrl + N</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      reuseActiveTabRef.current = true;
-                      handleCreateBase();
-                    }}
-                    className="empty-state-action-btn"
-                  >
-                    <div className="empty-state-action-left">
-                      <Table size={16} />
-                      <span>{t('app.emptyState.newBase')}</span>
-                    </div>
-                  </button>
+                  {corePlugins.bases && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        reuseActiveTabRef.current = true;
+                        handleCreateBase();
+                      }}
+                      className="empty-state-action-btn"
+                    >
+                      <div className="empty-state-action-left">
+                        <Table size={16} />
+                        <span>{t('app.emptyState.newBase')}</span>
+                      </div>
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      reuseActiveTabRef.current = true;
-                      handleCreateCanvas();
-                    }}
-                    className="empty-state-action-btn"
-                  >
-                    <div className="empty-state-action-left">
-                      <LayoutGrid size={16} />
-                      <span>{t('app.emptyState.newCanvas')}</span>
-                    </div>
-                  </button>
+                  {corePlugins.canvas && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        reuseActiveTabRef.current = true;
+                        handleCreateCanvas();
+                      }}
+                      className="empty-state-action-btn"
+                    >
+                      <div className="empty-state-action-left">
+                        <LayoutGrid size={16} />
+                        <span>{t('app.emptyState.newCanvas')}</span>
+                      </div>
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPaletteMode('files');
-                      setPaletteOpen(true);
-                    }}
-                    className="empty-state-action-btn"
-                  >
-                    <div className="empty-state-action-left">
-                      <Search size={16} />
-                      <span>{t('app.emptyState.goToFile')}</span>
-                    </div>
-                    <span className="empty-state-action-hotkey">Ctrl + O</span>
-                  </button>
+                  {corePlugins.switcher && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaletteMode('files');
+                        setPaletteOpen(true);
+                      }}
+                      className="empty-state-action-btn"
+                    >
+                      <div className="empty-state-action-left">
+                        <Search size={16} />
+                        <span>{t('app.emptyState.goToFile')}</span>
+                      </div>
+                      <span className="empty-state-action-hotkey">Ctrl + O</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -3228,7 +3249,9 @@ const MainApp: React.FC = () => {
       )}
 
       {/* Urano Page Preview Hover Popover */}
-      <PagePreviewPopover onOpenNote={(target) => openOrCreateWikilink(target)} />
+      {corePlugins['page-preview'] && (
+        <PagePreviewPopover onOpenNote={(target) => openOrCreateWikilink(target)} />
+      )}
 
       {/* Urano Floating Notices */}
       <NoticeContainer />
