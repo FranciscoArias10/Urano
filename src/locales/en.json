@@ -24,7 +24,8 @@
     "untitled": "Untitled",
     "more": "More",
     "dragToRearrange": "Drag to rearrange",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "clear": "Clear"
   },
   "startUp": {
     "loadingApp": "Loading Urano...",
@@ -161,6 +162,16 @@
       "searchThemes": "Search community themes...",
       "installAndUse": "Install and use",
       "installed": "Installed",
+      "useTheme": "Use",
+      "themeInUse": "In use",
+      "installingTheme": "Installing...",
+      "loadingCommunityThemes": "Loading community themes...",
+      "communityCatalogError": "Could not download the community themes catalog. Check your internet connection.",
+      "installThemeError": "Failed to install {{name}}: {{error}}",
+      "reloadCatalog": "Reload",
+      "closeGallery": "Close",
+      "retryCatalog": "Retry",
+      "noMatchingThemes": "No matching themes found.",
       "byAuthor": "by {{author}}",
       "themePreview": "Preview",
       "cssSnippets": "CSS snippets",

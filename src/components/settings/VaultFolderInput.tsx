@@ -4,6 +4,7 @@ import { Folder, Search, X } from 'lucide-react';
 import type { FileItem } from '../../types';
 import { useVaultStore } from '../../stores/vaultStore';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { useT } from '../../stores/localeStore';
 import { normalizePath } from '../../utils/pathUtils';
 
 export interface VaultFolderInputProps {
@@ -47,8 +48,9 @@ export const VaultFolderInput: React.FC<VaultFolderInputProps> = ({
   placeholder,
   disabled,
   ariaLabel,
-  emptyText = 'No folders found.',
+  emptyText,
 }) => {
+  const t = useT();
   const fileTree = useVaultStore((s) => s.fileTree);
   const activeVault = useVaultStore((s) => s.activeVault);
   const settingsVaultPath = useSettingsStore((s) => s.vaultPath);
@@ -185,7 +187,7 @@ export const VaultFolderInput: React.FC<VaultFolderInputProps> = ({
         <button
           type="button"
           className="vault-folder-input-clear"
-          aria-label="Clear"
+          aria-label={t('common.clear')}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             setDraft('');
@@ -199,7 +201,9 @@ export const VaultFolderInput: React.FC<VaultFolderInputProps> = ({
       {open && (
         <div className="vault-folder-suggestions" role="listbox">
           {filteredFolders.length === 0 ? (
-            <div className="vault-folder-suggestion-empty">{emptyText}</div>
+            <div className="vault-folder-suggestion-empty">
+              {emptyText || t('settings.templates.noFoldersFound')}
+            </div>
           ) : (
             filteredFolders.map((folder, idx) => (
               <button
