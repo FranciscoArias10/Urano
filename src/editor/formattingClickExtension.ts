@@ -241,11 +241,21 @@ export const formattingClickExtension = [
       const targetPos = getAdjustedFormattingClickPos(view, event);
       if (targetPos === null) return null;
 
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const initialAnchor = view.state.selection.main.anchor;
+
       return {
-        get(_curEvent: MouseEvent, extend: boolean) {
+        get(curEvent: MouseEvent, extend: boolean) {
+          const dragged = Math.hypot(curEvent.clientX - startX, curEvent.clientY - startY) > 3;
+          if (dragged) {
+            const headPos =
+              view.posAtCoords({ x: curEvent.clientX, y: curEvent.clientY }) ?? targetPos;
+            const anchor = extend ? initialAnchor : targetPos;
+            return EditorSelection.create([EditorSelection.range(anchor, headPos)]);
+          }
           if (extend) {
-            const anchor = view.state.selection.main.anchor;
-            return EditorSelection.create([EditorSelection.range(anchor, targetPos)]);
+            return EditorSelection.create([EditorSelection.range(initialAnchor, targetPos)]);
           }
           return EditorSelection.create([EditorSelection.cursor(targetPos)]);
         },
