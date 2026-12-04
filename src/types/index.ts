@@ -4,6 +4,7 @@ export interface FileItem {
   isDir: boolean;
   children?: FileItem[];
   mtime?: number;
+  ctime?: number;
   size?: number;
 }
 
