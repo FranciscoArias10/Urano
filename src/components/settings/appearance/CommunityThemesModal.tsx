@@ -50,7 +50,7 @@ export const CommunityThemesModal: React.FC<CommunityThemesModalProps> = ({
       setInstalled(installedList);
     } catch (err: unknown) {
       console.error('Error al cargar temas de la comunidad:', err);
-      setError('No se pudo descargar el catálogo de temas de la comunidad de Urano. Verifique su conexión.');
+      setError(t('appearance.communityCatalogError'));
     } finally {
       setLoading(false);
     }
@@ -119,7 +119,14 @@ export const CommunityThemesModal: React.FC<CommunityThemesModalProps> = ({
       onThemeInstalled?.(th.name);
     } catch (err: unknown) {
       console.error('Error al instalar tema:', err);
-      showNotice(`Error al instalar ${th.name}: ${err instanceof Error ? err.message : String(err)}`);
+      showNotice(
+        t('appearance.installThemeError', {
+          name: th.name,
+          error: err instanceof Error ? err.message : String(err),
+        }),
+        4000,
+        'error'
+      );
     } finally {
       setInstallingTheme(null);
     }
@@ -157,7 +164,7 @@ export const CommunityThemesModal: React.FC<CommunityThemesModalProps> = ({
             <button
               type="button"
               className="clickable-icon p-1.5 text-[var(--text-muted)] hover:text-[var(--text-normal)] transition-colors rounded"
-              title="Recargar"
+              title={t('appearance.reloadCatalog')}
               onClick={() => void loadData()}
             >
               <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
@@ -165,7 +172,7 @@ export const CommunityThemesModal: React.FC<CommunityThemesModalProps> = ({
             <button
               type="button"
               className="clickable-icon p-1.5 text-[var(--text-muted)] hover:text-[var(--text-normal)] transition-colors rounded"
-              title={t('general.close') || 'Cerrar'}
+              title={t('appearance.closeGallery')}
               onClick={onClose}
             >
               <X size={18} />
@@ -199,7 +206,7 @@ export const CommunityThemesModal: React.FC<CommunityThemesModalProps> = ({
           {loading && themes.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-64 gap-3 text-urano-muted">
               <Loader2 size={32} className="animate-spin text-[#e06c1b]" />
-              <p className="text-sm">Cargando temas oficiales de la comunidad de Urano...</p>
+              <p className="text-sm">{t('appearance.loadingCommunityThemes')}</p>
             </div>
           ) : error ? (
             <div className="flex flex-col items-center justify-center h-64 gap-3 text-urano-muted text-center">
@@ -209,13 +216,13 @@ export const CommunityThemesModal: React.FC<CommunityThemesModalProps> = ({
                 className="px-4 py-2 bg-[var(--interactive-normal)] text-urano-text text-xs rounded hover:bg-[var(--interactive-hover)]"
                 onClick={() => void loadData()}
               >
-                Reintentar
+                {t('appearance.retryCatalog')}
               </button>
             </div>
           ) : filteredThemes.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-64 text-urano-muted text-center">
               <Palette size={40} className="text-urano-faint mb-2" />
-              <p className="text-sm">No se encontraron temas coincidentes.</p>
+              <p className="text-sm">{t('appearance.noMatchingThemes')}</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -259,7 +266,7 @@ export const CommunityThemesModal: React.FC<CommunityThemesModalProps> = ({
                         {isActive && (
                           <span className="flex items-center gap-1 text-[11px] bg-[#e06c1b] text-white px-2 py-0.5 rounded-full font-medium shadow">
                             <Check size={12} />
-                            En uso
+                            {t('appearance.themeInUse')}
                           </span>
                         )}
                       </div>
@@ -296,7 +303,7 @@ export const CommunityThemesModal: React.FC<CommunityThemesModalProps> = ({
                             className="text-xs px-3 py-1.5 rounded-md bg-[var(--interactive-normal)] hover:bg-[var(--interactive-hover)] text-[var(--text-normal)] border border-[var(--background-modifier-border)] font-medium transition-colors"
                             onClick={() => void handleApplyInstalled(th.name)}
                           >
-                            Usar
+                            {t('appearance.useTheme')}
                           </button>
                         ) : (
                           <button
@@ -308,7 +315,7 @@ export const CommunityThemesModal: React.FC<CommunityThemesModalProps> = ({
                             {isInstalling ? (
                               <>
                                 <Loader2 size={13} className="animate-spin" />
-                                Instalando...
+                                {t('appearance.installingTheme')}
                               </>
                             ) : (
                               <>
