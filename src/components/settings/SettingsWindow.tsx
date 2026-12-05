@@ -3,7 +3,7 @@ import { SettingsModal } from './SettingsModal';
 import { SyncLogsModal } from '../sync/SyncLogsModal';
 import { SyncConfigModal } from '../sync/SyncConfigModal';
 import { NoticeContainer, useNoticeStore } from '../common/Notice';
-import { useSettingsStore, URANO_ACCENT } from '../../stores/settingsStore';
+import { getConfigFolder, useSettingsStore, URANO_ACCENT } from '../../stores/settingsStore';
 import { useVaultStore } from '../../stores/vaultStore';
 import { useSyncStore } from '../../stores/syncStore';
 import { applyBaseTheme, themeService } from '../../services/themeService';
@@ -143,12 +143,13 @@ export const SettingsWindow: React.FC = () => {
       window.open('https://github.com/FranciscoArias10/Urano#languages', '_blank', 'noopener');
       return;
     }
+    const configDir = getConfigFolder(useSettingsStore.getState().settings);
     try {
-      const dir = await invoke<string>('get_custom_locales_dir', { vaultPath });
+      const dir = await invoke<string>('get_custom_locales_dir', { vaultPath, configDir });
       await invoke('open_path', { path: dir });
     } catch (err) {
       console.warn('[Urano] No se pudo abrir la carpeta de idiomas:', err);
-      showNotice(`${vaultPath.replace(/[\\/]+$/, '')}/.urano/locales`, 4000, 'info');
+      showNotice(`${vaultPath.replace(/[\\/]+$/, '')}/${configDir}/locales`, 4000, 'info');
     }
   };
 
