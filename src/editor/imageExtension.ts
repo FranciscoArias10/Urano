@@ -15,6 +15,11 @@ import {
 } from '../services/storageAdapter';
 import { useVaultStore } from '../stores/vaultStore';
 import { useSettingsStore, resolveAttachmentDir } from '../stores/settingsStore';
+import {
+  convertHtmlToMarkdown,
+  formatVaultLink,
+  hasRichHtmlToConvert,
+} from '../utils/linkFormatUtils';
 import { useNoticeStore } from '../components/common/Notice';
 import { t } from '../locales/i18n';
 import { FileItem } from '../types';
@@ -1117,7 +1122,9 @@ let lastPastedTimestamp = 0;
  * Returns the created file name, or null when it could not be stored.
  * Shared by the editor (paste) and by the Canvas (paste onto the canvas).
  */
-export async function saveClipboardImageToVault(file: File): Promise<string | null> {
+export async function saveClipboardImageWithMeta(
+  file: File
+): Promise<{ fileName: string; fullPath: string } | null> {
   try {
     // Exact Urano naming convention: Pasted Image YYYYMMDDHHmmss.png
     const now = new Date();
@@ -1186,7 +1193,7 @@ export async function saveClipboardImageToVault(file: File): Promise<string | nu
           pendingSavedAttachmentPaths.delete(canonDestinoKey);
         });
 
-      return nombreImagen;
+      return { fileName: nombreImagen, fullPath: rutaDestino };
     } catch (writeErr) {
       pendingSavedAttachmentPaths.delete(canonDestinoKey);
       imageBlobUrlCache.delete(canonDestinoKey);
@@ -1211,6 +1218,11 @@ export async function saveClipboardImageToVault(file: File): Promise<string | nu
  * keeps the current .md note active (NO tab change, NO ImageView open),
  * and inserts \n![[Pasted Image YYYYMMDDHHmmss.png]]\n at the cursor position.
  */
+export async function saveClipboardImageToVault(file: File): Promise<string | null> {
+  const saved = await saveClipboardImageWithMeta(file);
+  return saved ? saved.fileName : null;
+}
+
 export async function procesarPegadoDeImagen(
   file: File,
   view: EditorView
@@ -1225,12 +1237,23 @@ export async function procesarPegadoDeImagen(
   try {
     console.log('[Urano] Imagen detectada en portapapeles, procesando...', file.name);
 
-    const nombreImagen = await saveClipboardImageToVault(file);
-    if (!nombreImagen) return null;
+    const saved = await saveClipboardImageWithMeta(file);
+    if (!saved) return null;
+    const { fileName: nombreImagen, fullPath: rutaDestino } = saved;
 
-    // Insert link at the exact cursor position right away (Wikilink or standard Markdown)
-    const useWiki = useSettingsStore.getState().settings.useWikilinks;
-    const link = useWiki ? `\n![[${nombreImagen}]]\n` : `\n![${nombreImagen}](${nombreImagen})\n`;
+    // Insert link at the exact cursor position right away (respecting newLinkFormat & useWikilinks)
+    const { newLinkFormat, useWikilinks } = useSettingsStore.getState().settings;
+    const { activeVault, activeFile, fileTree } = useVaultStore.getState();
+    const formatted = formatVaultLink({
+      targetPath: rutaDestino,
+      activeFilePath: activeFile,
+      vaultPath: activeVault,
+      fileTree,
+      newLinkFormat,
+      useWikilinks,
+      embed: true,
+    });
+    const link = `\n${formatted}\n`;
     const fromPos = view.state.selection.main.from;
     view.dispatch({
       changes: { from: fromPos, insert: link },
@@ -1293,6 +1316,22 @@ export function createImageDropPasteHandler() {
       const html = data?.getData('text/html') ?? '';
       const htmlHasImage = /<img\b/i.test(html);
       if (plainText.length > 0 && !htmlHasImage) {
+        if (useSettingsStore.getState().settings.autoConvertHtml && hasRichHtmlToConvert(html)) {
+          const sel = view.state.selection.main;
+          const lineNum = view.state.doc.lineAt(sel.from).number;
+          if (!getFencedCodeLineSet(view.state.doc).has(lineNum)) {
+            const md = convertHtmlToMarkdown(html);
+            if (md && md !== plainText.trim()) {
+              event.preventDefault();
+              view.dispatch({
+                changes: { from: sel.from, to: sel.to, insert: md },
+                selection: { anchor: sel.from + md.length },
+                userEvent: 'input.paste',
+              });
+              return true;
+            }
+          }
+        }
         return false;
       }
 
@@ -1396,7 +1435,7 @@ export function createImageDropPasteHandler() {
               cacheImageUrl(fullPath, bUrl);
 
               await getStorageAdapter().writeBinary(fullPath, uint8Array);
-              return savedName;
+              return { savedName, fullPath };
             } catch (err) {
               pendingSavedAttachmentPaths.delete(canonKey);
               imageBlobUrlCache.delete(canonKey);
@@ -1408,7 +1447,7 @@ export function createImageDropPasteHandler() {
             }
           })
         )
-          .then(async (savedNames) => {
+          .then(async (savedItems) => {
             try {
               await refreshTree();
             } finally {
@@ -1416,11 +1455,22 @@ export function createImageDropPasteHandler() {
                 pendingSavedAttachmentPaths.delete(key);
               }
             }
-            const useWiki = useSettingsStore.getState().settings.useWikilinks;
+            const { newLinkFormat, useWikilinks } = useSettingsStore.getState().settings;
+            const latestVault = useVaultStore.getState();
             const insertText =
               '\n' +
-              savedNames
-                .map((n) => (useWiki ? `![[${n}]]` : `![${n}](${n})`))
+              savedItems
+                .map(({ fullPath }) =>
+                  formatVaultLink({
+                    targetPath: fullPath,
+                    activeFilePath: latestVault.activeFile,
+                    vaultPath: latestVault.activeVault,
+                    fileTree: latestVault.fileTree,
+                    newLinkFormat,
+                    useWikilinks,
+                    embed: true,
+                  })
+                )
                 .join('\n') +
               '\n';
             view.dispatch({
@@ -1430,7 +1480,7 @@ export function createImageDropPasteHandler() {
             useNoticeStore
               .getState()
               .showNotice(
-                t('imageEmbed.notices.addedCount', { count: savedNames.length }),
+                t('imageEmbed.notices.addedCount', { count: savedItems.length }),
                 2500,
                 'success'
               );
@@ -1459,10 +1509,18 @@ export function createImageDropPasteHandler() {
           const coords = { x: event.clientX, y: event.clientY };
           const dropPos = view.posAtCoords(coords) ?? view.state.selection.main.head;
 
-          const useWiki = useSettingsStore.getState().settings.useWikilinks;
-          const insertText = useWiki
-            ? `\n![[${fileName}]]\n`
-            : `\n![${fileName}](${fileName})\n`;
+          const { newLinkFormat, useWikilinks } = useSettingsStore.getState().settings;
+          const { activeVault: vRoot, activeFile: curFile, fileTree: tree } = useVaultStore.getState();
+          const formatted = formatVaultLink({
+            targetPath: uranoPath,
+            activeFilePath: curFile,
+            vaultPath: vRoot,
+            fileTree: tree,
+            newLinkFormat,
+            useWikilinks,
+            embed: true,
+          });
+          const insertText = `\n${formatted}\n`;
           view.dispatch({
             changes: { from: dropPos, insert: insertText },
             selection: { anchor: dropPos + insertText.length },
@@ -1473,18 +1531,22 @@ export function createImageDropPasteHandler() {
             .showNotice(t('imageEmbed.notices.added', { name: fileName }), 2000, 'success');
           return true;
         } else if (
-          uranoPath.endsWith('.md') ||
-          uranoPath.endsWith('.canvas') ||
-          uranoPath.endsWith('.base')
+          /\.(md|markdown|canvas|base)$/i.test(uranoPath)
         ) {
           event.preventDefault();
           event.stopPropagation();
           const coords = { x: event.clientX, y: event.clientY };
           const dropPos = view.posAtCoords(coords) ?? view.state.selection.main.head;
-          const cleanName = fileName.replace(/\.(md|canvas|base)$/i, '');
-
-          const useWiki = useSettingsStore.getState().settings.useWikilinks;
-          const insertText = useWiki ? `[[${cleanName}]]` : `[${cleanName}](${fileName})`;
+          const { newLinkFormat, useWikilinks } = useSettingsStore.getState().settings;
+          const { activeVault: vRoot, activeFile: curFile, fileTree: tree } = useVaultStore.getState();
+          const insertText = formatVaultLink({
+            targetPath: uranoPath,
+            activeFilePath: curFile,
+            vaultPath: vRoot,
+            fileTree: tree,
+            newLinkFormat,
+            useWikilinks,
+          });
           view.dispatch({
             changes: { from: dropPos, insert: insertText },
             selection: { anchor: dropPos + insertText.length },

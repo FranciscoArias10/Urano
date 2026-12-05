@@ -68,6 +68,7 @@ import {
 import { confirmDialog } from '../../utils/confirmDialog';
 import { getHeadingSectionAtPos } from '../../services/noteComposerService';
 import { getRelativeVaultPath, isPathExcluded, isSamePath, normalizePath } from '../../utils/pathUtils';
+import { formatVaultLink } from '../../utils/linkFormatUtils';
 import { UranoMenu, MenuItemData } from '../common/UranoMenu';
 import { useNoticeStore } from '../common/Notice';
 import { useT } from '../../stores/localeStore';
@@ -566,25 +567,42 @@ export const Editor: React.FC<EditorProps> = ({
     removeNotice(INLINE_TITLE_NOTICE_ID);
   }, [cleanTitle, activeFile, removeNotice]);
 
-  // Compute available notes for autocompletion (respecting userIgnoreFilters)
+  // Compute available notes for autocompletion (respecting userIgnoreFilters & newLinkFormat)
   const userIgnoreFilters = useSettingsStore((s) => s.settings.userIgnoreFilters) || [];
   const availableNotes = useMemo(() => {
-    const list: string[] = [];
+    const rawItems: Array<{ baseName: string; relPath: string; fullPath: string }> = [];
+    const nameCounts = new Map<string, number>();
     const traverse = (items: FileItem[]) => {
       for (const item of items) {
-        if (!item.isDir && item.name.endsWith('.md')) {
+        if (!item.isDir && /\.(md|markdown)$/i.test(item.name)) {
           if (!isPathExcluded(item.path, userIgnoreFilters)) {
-            list.push(item.name.replace(/\.md$/i, ''));
+            const baseName = item.name.replace(/\.(md|markdown)$/i, '');
+            const relPath = activeVault
+              ? getRelativeVaultPath(item.path, activeVault).replace(/\.(md|markdown)$/i, '')
+              : baseName;
+            rawItems.push({ baseName, relPath, fullPath: item.path });
+            const key = baseName.toLowerCase();
+            nameCounts.set(key, (nameCounts.get(key) || 0) + 1);
           }
         }
         if (item.children) traverse(item.children);
       }
     };
     traverse(fileTree);
-    return list.filter((name) =>
-      name.toLowerCase().includes(suggestQuery.toLowerCase())
-    );
-  }, [fileTree, suggestQuery, userIgnoreFilters]);
+    const q = suggestQuery.toLowerCase();
+    return rawItems
+      .filter(
+        (entry) =>
+          entry.baseName.toLowerCase().includes(q) || entry.relPath.toLowerCase().includes(q)
+      )
+      .map((entry) => ({
+        ...entry,
+        label:
+          (nameCounts.get(entry.baseName.toLowerCase()) || 0) > 1
+            ? entry.relPath
+            : entry.baseName,
+      }));
+  }, [fileTree, activeVault, suggestQuery, userIgnoreFilters]);
 
   // Report stats to parent / status bar
   useEffect(() => {
@@ -954,8 +972,8 @@ export const Editor: React.FC<EditorProps> = ({
     }
   }, [fileContent, activeFile, isLoading]);
 
-  // Insert autocompleted wikilink
-  const insertWikilink = (noteName: string) => {
+  // Insert autocompleted note link respecting newLinkFormat & useWikilinks
+  const insertWikilink = (noteEntry: { baseName: string; relPath: string; fullPath: string }) => {
     const view = viewRef.current;
     if (!view) return;
 
@@ -965,15 +983,23 @@ export const Editor: React.FC<EditorProps> = ({
     const openIdx = textBefore.lastIndexOf('[[');
 
     if (openIdx !== -1) {
-      const from = line.from + openIdx + 2;
+      const { newLinkFormat, useWikilinks } = useSettingsStore.getState().settings;
+      const formattedLink = formatVaultLink({
+        targetPath: noteEntry.fullPath,
+        activeFilePath: activeFile,
+        vaultPath: activeVault,
+        fileTree,
+        newLinkFormat,
+        useWikilinks,
+      });
+      const from = line.from + openIdx;
       const textAfter = line.text.slice(pos - line.from);
       const closeOffset = textAfter.startsWith(']]') ? 2 : 0;
       const to = pos + closeOffset;
-      const insert = `${noteName}]]`;
 
       view.dispatch({
-        changes: { from, to, insert },
-        selection: { anchor: from + insert.length },
+        changes: { from, to, insert: formattedLink },
+        selection: { anchor: from + formattedLink.length },
       });
       view.focus();
     }
@@ -3107,10 +3133,10 @@ export const Editor: React.FC<EditorProps> = ({
             {t('editor.suggest.linkToNote')}
           </div>
           <div className="max-h-48 overflow-y-auto p-1 flex flex-col gap-0.5">
-            {availableNotes.map((name, idx) => (
+            {availableNotes.map((entry, idx) => (
               <div
-                key={name}
-                onClick={() => insertWikilink(name)}
+                key={entry.fullPath}
+                onClick={() => insertWikilink(entry)}
                 onMouseEnter={() => setSuggestIndex(idx)}
                 className={`flex items-center gap-2 px-2.5 py-1.5 rounded cursor-pointer transition-colors ${
                   idx === suggestIndex
@@ -3122,7 +3148,7 @@ export const Editor: React.FC<EditorProps> = ({
                   size={12}
                   className={idx === suggestIndex ? 'text-orange-400' : 'text-urano-faint'}
                 />
-                <span className="truncate">{name}</span>
+                <span className="truncate">{entry.label}</span>
               </div>
             ))}
           </div>
