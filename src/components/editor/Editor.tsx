@@ -2523,6 +2523,9 @@ export const Editor: React.FC<EditorProps> = ({
     if (!target || target.closest('.urano-table-editor') || target.closest('.cm-table-widget')) {
       return;
     }
+    if (useSettingsStore.getState().settings.nativeMenus && !target.closest('.cm-wikilink')) {
+      return;
+    }
     e.preventDefault();
 
     const currentView = viewRef.current || getActiveEditorView();
