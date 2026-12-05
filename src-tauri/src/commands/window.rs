@@ -350,6 +350,11 @@ pub fn set_custom_window_icon(
     Ok(())
 }
 
+#[tauri::command]
+pub fn get_launch_args() -> Vec<String> {
+    std::env::args().skip(1).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

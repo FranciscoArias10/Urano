@@ -447,18 +447,87 @@ export const CORE_PLUGIN_META: Record<CorePluginId, CorePluginMeta> = {
 
 /* --- Small stateful controls ------------------------------------------------ */
 
+function parseSemverTuple(raw: string): [number, number, number] | null {
+  const clean = raw.trim().replace(/^v/i, '').split('-')[0];
+  const parts = clean.split('.').map((n) => Number.parseInt(n, 10));
+  if (parts.length < 2 || parts.some((n) => !Number.isFinite(n) || n < 0)) return null;
+  return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0];
+}
+
+function isNewerSemver(remote: string, current: string): boolean {
+  const r = parseSemverTuple(remote);
+  const c = parseSemverTuple(current);
+  if (!r || !c) return false;
+  for (let i = 0; i < 3; i++) {
+    if (r[i] !== c[i]) return r[i] > c[i];
+  }
+  return false;
+}
+
+export async function checkUranoUpdates(): Promise<{
+  status: 'up-to-date' | 'update-available' | 'error';
+  latestVersion?: string;
+}> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return { status: 'error' };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const releaseResp = await fetch(
+      'https://api.github.com/repos/FranciscoArias10/Urano/releases/latest',
+      {
+        headers: { Accept: 'application/vnd.github+json' },
+        signal: controller.signal,
+      }
+    );
+    if (releaseResp.ok) {
+      const data = (await releaseResp.json()) as { tag_name?: string; name?: string };
+      const remoteVer = (data.tag_name || data.name || '').trim().replace(/^v/i, '');
+      if (remoteVer && isNewerSemver(remoteVer, URANO_VERSION)) {
+        return { status: 'update-available', latestVersion: remoteVer };
+      }
+      return { status: 'up-to-date' };
+    }
+    if (releaseResp.status === 404) {
+      const pkgResp = await fetch(
+        'https://raw.githubusercontent.com/FranciscoArias10/Urano/master/package.json',
+        { signal: controller.signal }
+      );
+      if (pkgResp.ok) {
+        const pkg = (await pkgResp.json()) as { version?: string };
+        const remoteVer = (pkg.version || '').trim().replace(/^v/i, '');
+        if (remoteVer && isNewerSemver(remoteVer, URANO_VERSION)) {
+          return { status: 'update-available', latestVersion: remoteVer };
+        }
+      }
+      return { status: 'up-to-date' };
+    }
+    return { status: 'error' };
+  } catch {
+    return { status: 'error' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const CheckForUpdatesButton: React.FC<{ t: Translate }> = ({ t }) => {
   const [loading, setLoading] = useState(false);
   const { showNotice } = useNoticeStore();
   return (
     <SettingButton
       loading={loading}
-      onClick={() => {
+      onClick={async () => {
         setLoading(true);
-        setTimeout(() => {
-          setLoading(false);
+        const res = await checkUranoUpdates();
+        setLoading(false);
+        if (res.status === 'update-available' && res.latestVersion) {
+          showNotice(t('general.updateAvailable', { version: res.latestVersion }), 4500, 'info');
+        } else if (res.status === 'error') {
+          showNotice(t('general.updateCheckFailed'), 3500, 'error');
+        } else {
           showNotice(t('general.upToDate'), 2500, 'info');
-        }, 900);
+        }
       }}
     >
       {t('general.checkForUpdates')}
@@ -662,7 +731,20 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
             id: 'cli',
             name: t('general.cli'),
             desc: t('general.cliDesc'),
-            control: <Toggle value={settings.cli} onChange={set('cli')} ariaLabel={t('general.cli')} />,
+            control: (
+              <Toggle
+                value={settings.cli}
+                onChange={(v) => {
+                  setSetting('cli', v);
+                  showNotice(
+                    t(v ? 'general.cliEnabledNotice' : 'general.cliDisabledNotice'),
+                    3000,
+                    'info'
+                  );
+                }}
+                ariaLabel={t('general.cli')}
+              />
+            ),
           },
           {
             id: 'hardware-acceleration',

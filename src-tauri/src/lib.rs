@@ -131,6 +131,7 @@ pub fn run() {
             commands::window::set_window_decorations,
             commands::window::open_settings_window,
             commands::window::set_custom_window_icon,
+            commands::window::get_launch_args,
             commands::theme::list_installed_themes,
             commands::theme::read_theme_css,
             commands::theme::uninstall_theme,
