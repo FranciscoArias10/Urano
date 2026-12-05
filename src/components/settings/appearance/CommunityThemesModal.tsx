@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { Search, X, Download, Check, Palette, Loader2, RefreshCw } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
-import { useSettingsStore, useT } from '../../../stores/settingsStore';
+import { getConfigFolder, useSettingsStore, useT } from '../../../stores/settingsStore';
 import { themeService } from '../../../services/themeService';
 import { useNoticeStore } from '../../common/Notice';
 import type { CommunityTheme, InstalledTheme } from '../../../types/theme';
@@ -99,11 +99,13 @@ export const CommunityThemesModal: React.FC<CommunityThemesModalProps> = ({
     setInstallingTheme(th.name);
     try {
       const branch = th.branch || 'HEAD';
+      const configDir = getConfigFolder(useSettingsStore.getState().settings);
       await invoke('install_community_theme', {
         vaultPath,
         repo: th.repo,
         themeName: th.name,
         branch,
+        configDir,
       });
 
       // Recargar instalados

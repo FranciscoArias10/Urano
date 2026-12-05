@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { FolderOpen, RefreshCw, X, FileCode } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
-import { useSettingsStore, useT } from '../../../stores/settingsStore';
+import { getConfigFolder, useSettingsStore, useT } from '../../../stores/settingsStore';
 import { themeService } from '../../../services/themeService';
 import type { CssSnippet } from '../../../types/theme';
 import { Toggle, SettingButton } from '../SettingControls';
@@ -63,7 +63,8 @@ export const CssSnippetsModal: React.FC<CssSnippetsModalProps> = ({
   const handleOpenFolder = async () => {
     if (!vaultPath) return;
     try {
-      await invoke('open_snippets_folder', { vaultPath });
+      const configDir = getConfigFolder(useSettingsStore.getState().settings);
+      await invoke('open_snippets_folder', { vaultPath, configDir });
     } catch (err) {
       console.error('No se pudo abrir la carpeta de fragmentos:', err);
     }

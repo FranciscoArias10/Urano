@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { FolderOpen, Trash2 } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
-import { useSettingsStore, useT } from '../../../stores/settingsStore';
+import { getConfigFolder, useSettingsStore, useT } from '../../../stores/settingsStore';
 import { themeService } from '../../../services/themeService';
 import type { InstalledTheme } from '../../../types/theme';
 import { Dropdown, SettingButton } from '../SettingControls';
@@ -44,7 +44,8 @@ export const ThemeSelectorControl: React.FC<ThemeSelectorControlProps> = ({
   const handleOpenFolder = async () => {
     if (!vaultPath) return;
     try {
-      await invoke('open_themes_folder', { vaultPath });
+      const configDir = getConfigFolder(useSettingsStore.getState().settings);
+      await invoke('open_themes_folder', { vaultPath, configDir });
     } catch (e) {
       console.warn('Could not open themes folder:', e);
     }
@@ -124,7 +125,8 @@ export const InstalledThemesList: React.FC<InstalledThemesListProps> = ({
   const handleUninstall = async (name: string) => {
     if (!vaultPath) return;
     try {
-      await invoke('uninstall_theme', { vaultPath, themeName: name });
+      const configDir = getConfigFolder(useSettingsStore.getState().settings);
+      await invoke('uninstall_theme', { vaultPath, themeName: name, configDir });
       if (cssTheme === name) {
         setSetting('cssTheme', '');
         void themeService.applyThemeByName(vaultPath, '');
@@ -208,7 +210,8 @@ export const InstalledThemesRow: React.FC<{ vaultPath: string; refreshTrigger?: 
   const handleUninstall = async (name: string) => {
     if (!vaultPath) return;
     try {
-      await invoke('uninstall_theme', { vaultPath, themeName: name });
+      const configDir = getConfigFolder(useSettingsStore.getState().settings);
+      await invoke('uninstall_theme', { vaultPath, themeName: name, configDir });
       if (cssTheme === name) {
         setSetting('cssTheme', '');
         void themeService.applyThemeByName(vaultPath, '');

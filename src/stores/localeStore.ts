@@ -20,7 +20,7 @@ import {
   type LanguageInfo,
   type TextDirection,
 } from '../locales/languages';
-import { useSettingsStore } from './settingsStore';
+import { getConfigFolder, useSettingsStore } from './settingsStore';
 
 export type { TranslationKey, TranslateParams } from '../locales/i18n';
 export { t } from '../locales/i18n';
@@ -95,7 +95,11 @@ export const useLocaleStore = create<LocaleStoreState>((set, get) => ({
       return;
     }
     try {
-      const files = await invoke<CustomLocaleFile[]>('list_custom_locales', { vaultPath });
+      const configDir = getConfigFolder(useSettingsStore.getState().settings);
+      const files = await invoke<CustomLocaleFile[]>('list_custom_locales', {
+        vaultPath,
+        configDir,
+      });
       for (const file of files ?? []) {
         try {
           const data = JSON.parse(file.content);

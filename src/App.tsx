@@ -66,9 +66,9 @@ import { SyncConfigModal } from './components/sync/SyncConfigModal';
 import { SyncLogsModal } from './components/sync/SyncLogsModal';
 import { SettingsModal } from './components/settings/SettingsModal';
 import { SettingsWindow } from './components/settings/SettingsWindow';
-import { useSettingsStore, URANO_ACCENT } from './stores/settingsStore';
+import { getConfigFolder, useSettingsStore, URANO_ACCENT } from './stores/settingsStore';
 import { applyBaseTheme, themeService } from './services/themeService';
-import { useLocaleStore, LOCALES_DIR_RELATIVE, useT } from './stores/localeStore';
+import { useLocaleStore, useT } from './stores/localeStore';
 import { LocalAdapter, GoogleDriveAdapter, setStorageAdapter } from './services/storageAdapter';
 import { UranoLogo } from './components/common/UranoLogo';
 import { WindowControls } from './components/layout/WindowControls';
@@ -414,11 +414,11 @@ const MainApp: React.FC = () => {
     sidebarTab,
   ]);
 
-  // Community language packs (.urano/locales/*.json) of the active vault
+  // Community language packs (<configDir>/locales/*.json) of the active vault
   const loadVaultLocales = useLocaleStore((s) => s.loadVaultLocales);
   useEffect(() => {
     void loadVaultLocales(activeVault ?? null);
-  }, [activeVault, loadVaultLocales]);
+  }, [activeVault, settings.configFolderOverride, loadVaultLocales]);
 
   // Settings → General → "Learn how to add a new language to Urano." → open the locales folder
   const handleOpenLocalesFolder = useCallback(async () => {
@@ -426,12 +426,16 @@ const MainApp: React.FC = () => {
       window.open('https://github.com/FranciscoArias10/Urano#languages', '_blank', 'noopener');
       return;
     }
+    const configDir = getConfigFolder(useSettingsStore.getState().settings);
     try {
-      const dir = await invoke<string>('get_custom_locales_dir', { vaultPath: activeVault });
+      const dir = await invoke<string>('get_custom_locales_dir', {
+        vaultPath: activeVault,
+        configDir,
+      });
       await invoke('open_path', { path: dir });
     } catch (err) {
       console.warn('[Urano] No se pudo abrir la carpeta de idiomas:', err);
-      showNotice(`${activeVault.replace(/[\\/]+$/, '')}/${LOCALES_DIR_RELATIVE}`, 4000, 'info');
+      showNotice(`${activeVault.replace(/[\\/]+$/, '')}/${configDir}/locales`, 4000, 'info');
     }
   }, [activeVault, showNotice]);
 

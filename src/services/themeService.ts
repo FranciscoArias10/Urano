@@ -1,5 +1,5 @@
 import { applyAccentColor, DEFAULT_ACCENT_COLOR } from '../utils/colorUtils';
-import type { ThemeMode } from '../stores/settingsStore';
+import { getConfigFolder, useSettingsStore, type ThemeMode } from '../stores/settingsStore';
 
 const ACTIVE_THEME_STYLE_ID = 'urano-active-theme';
 
@@ -133,8 +133,12 @@ export class ThemeService {
   public async listThemes(vaultPath: string): Promise<import('../types/theme').InstalledTheme[]> {
     if (!vaultPath) return [];
     try {
+      const configDir = getConfigFolder(useSettingsStore.getState().settings);
       const themes = await import('@tauri-apps/api/core').then(({ invoke }) =>
-        invoke<import('../types/theme').InstalledTheme[] | null>('list_installed_themes', { vaultPath })
+        invoke<import('../types/theme').InstalledTheme[] | null>('list_installed_themes', {
+          vaultPath,
+          configDir,
+        })
       );
       // The dev-mode Tauri mock (and a backend without the command) may resolve to null.
       return Array.isArray(themes) ? themes : [];
@@ -154,8 +158,9 @@ export class ThemeService {
     if (!vaultPath) return;
 
     try {
+      const configDir = getConfigFolder(useSettingsStore.getState().settings);
       const { invoke } = await import('@tauri-apps/api/core');
-      const css = await invoke<string>('read_theme_css', { vaultPath, themeName });
+      const css = await invoke<string>('read_theme_css', { vaultPath, themeName, configDir });
       this.setActiveThemeCss(css);
     } catch (err) {
       console.warn(`[Urano Theme] Could not load theme "${themeName}":`, err);
@@ -171,10 +176,11 @@ export class ThemeService {
   ): Promise<import('../types/theme').CssSnippet[]> {
     if (!vaultPath) return [];
     try {
+      const configDir = getConfigFolder(useSettingsStore.getState().settings);
       const { invoke } = await import('@tauri-apps/api/core');
       const all = await invoke<Array<{ name: string; source: 'urano' | 'urano'; path: string }>>(
         'list_css_snippets',
-        { vaultPath }
+        { vaultPath, configDir }
       );
       const set = new Set(enabledNames);
       return all.map((s) => ({
@@ -210,10 +216,15 @@ export class ThemeService {
     if (!vaultPath || enabledNames.length === 0) return;
 
     try {
+      const configDir = getConfigFolder(useSettingsStore.getState().settings);
       const { invoke } = await import('@tauri-apps/api/core');
       for (const name of enabledNames) {
         try {
-          const css = await invoke<string>('read_snippet_css', { vaultPath, snippetName: name });
+          const css = await invoke<string>('read_snippet_css', {
+            vaultPath,
+            snippetName: name,
+            configDir,
+          });
           let el = existingMap.get(name);
           if (!el) {
             el = document.createElement('style');

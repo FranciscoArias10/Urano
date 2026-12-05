@@ -12,7 +12,7 @@ import {
 } from '../types';
 import { t, hasTranslation } from '../locales/i18n';
 import { useVaultStore, VAULT_ITEM_DELETED_EVENT } from './vaultStore';
-import { useSettingsStore } from './settingsStore';
+import { getConfigFolder, useSettingsStore } from './settingsStore';
 import { isImagePath } from '../services/storageAdapter';
 import { isSamePath, normalizePath } from '../utils/pathUtils';
 
@@ -333,9 +333,11 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
       applyStatus('syncing');
       addLog(t('sync.log.downloadingVault', { path: localDestPath }), 'info');
       try {
+        const configDir = getConfigFolder(useSettingsStore.getState().settings);
         const summary = await invoke<SyncSummary>('download_remote_vault', {
           remoteFolderId,
           localDestPath,
+          configDir,
         });
         if ((summary.errors ?? 0) === 0) {
           markSynced(new Date(), localDestPath);
@@ -408,9 +410,11 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
           if (!hadPendingBeforeFlush) pendingResync = null;
         }
 
+        const configDir = getConfigFolder(useSettingsStore.getState().settings);
         const summary = await invoke<SyncSummary>('sync_vault_with_drive', {
           vaultPath,
           vaultName: resolvedVaultName,
+          configDir,
         });
         if ((summary.errors ?? 0) === 0) {
           markSynced(new Date(), vaultPath);
