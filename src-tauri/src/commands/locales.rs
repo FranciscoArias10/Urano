@@ -5,6 +5,7 @@
 //! lee todos de la carpeta y el frontend (`localeStore`) los superpone al idioma activo,
 //! de modo que se pueden corregir o añadir traducciones sin recompilar la app.
 
+use crate::services::vault::VaultService;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,15 +20,18 @@ pub struct CustomLocaleFile {
     pub content: String,
 }
 
-fn locales_dir(vault_path: &str) -> PathBuf {
-    Path::new(vault_path).join(LOCALES_DIR)
+fn locales_dir(vault_path: &str, config_dir: Option<&str>) -> PathBuf {
+    VaultService::resolve_config_dir(Path::new(vault_path), config_dir).join("locales")
 }
 
-/// Lista y lee `.urano/locales/*.json`. Crea la carpeta si no existe para que el usuario
+/// Lista y lee `<configDir>/locales/*.json`. Crea la carpeta si no existe para que el usuario
 /// sepa dónde dejar sus archivos.
 #[tauri::command]
-pub fn list_custom_locales(vault_path: String) -> Result<Vec<CustomLocaleFile>, String> {
-    let dir = locales_dir(&vault_path);
+pub fn list_custom_locales(
+    vault_path: String,
+    config_dir: Option<String>,
+) -> Result<Vec<CustomLocaleFile>, String> {
+    let dir = locales_dir(&vault_path, config_dir.as_deref());
     fs::create_dir_all(&dir).map_err(|e| format!("No se pudo crear {}: {e}", dir.display()))?;
 
     let mut out = Vec::new();
@@ -61,8 +65,11 @@ pub fn list_custom_locales(vault_path: String) -> Result<Vec<CustomLocaleFile>, 
 
 /// Ruta absoluta de la carpeta de idiomas de la bóveda (creándola si hace falta).
 #[tauri::command]
-pub fn get_custom_locales_dir(vault_path: String) -> Result<String, String> {
-    let dir = locales_dir(&vault_path);
+pub fn get_custom_locales_dir(
+    vault_path: String,
+    config_dir: Option<String>,
+) -> Result<String, String> {
+    let dir = locales_dir(&vault_path, config_dir.as_deref());
     fs::create_dir_all(&dir).map_err(|e| format!("No se pudo crear {}: {e}", dir.display()))?;
     Ok(dir.to_string_lossy().into_owned())
 }

@@ -1,3 +1,4 @@
+use crate::services::vault::VaultService;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::Utc;
 use rand::RngCore;
@@ -321,9 +322,14 @@ fn safe_vault_join(vault_root: &Path, rel_path: &str) -> Result<PathBuf, String>
     Ok(joined)
 }
 
-/// Moves a local file to `<vault>/.urano/trash/<rel_path>` instead of deleting it outright.
-fn move_to_local_trash(vault_path: &Path, rel_path: &str, abs_path: &Path) -> Result<(), String> {
-    let trash_root = vault_path.join(".urano").join("trash");
+/// Moves a local file to `<vault>/<configDir>/trash/<rel_path>` instead of deleting it outright.
+fn move_to_local_trash(
+    vault_path: &Path,
+    config_dir: Option<&str>,
+    rel_path: &str,
+    abs_path: &Path,
+) -> Result<(), String> {
+    let trash_root = VaultService::resolve_config_dir(vault_path, config_dir).join("trash");
     let dest = safe_vault_join(&trash_root, rel_path)?;
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("No se pudo crear carpeta de papelera: {}", e))?;
@@ -533,11 +539,15 @@ fn should_ignore_rel_path(rel_path: &str) -> bool {
     if lower.starts_with("node_modules/") || lower.contains("/node_modules/") {
         return true;
     }
-    if lower.starts_with(".urano/sync.db")
-        || lower.starts_with(".urano/drive_sync_manifest.json")
-        || lower.starts_with(".urano/trash/")
-    {
-        return true;
+    if let Some((first_seg, rest)) = lower.split_once('/') {
+        if first_seg.starts_with('.')
+            && (rest == "sync.db"
+                || rest == "drive_sync_manifest.json"
+                || rest == "file-recovery.json"
+                || rest.starts_with("trash/"))
+        {
+            return true;
+        }
     }
     if lower.ends_with("~") || lower.ends_with(".tmp") {
         return true;
@@ -1566,10 +1576,15 @@ struct LocalFile {
 /// files that could not be read (e.g. locked on Windows) so sync never mistakes them for local
 /// deletions. Hidden entries other than `.urano`, `.git`, `node_modules`, the sync manifest and
 /// `.urano/trash` are skipped (see `should_ignore_rel_path`).
-fn scan_local_vault(v_path: &Path) -> (HashMap<String, LocalFile>, Vec<String>, HashSet<String>) {
+fn scan_local_vault(
+    v_path: &Path,
+    config_dir: Option<&str>,
+) -> (HashMap<String, LocalFile>, Vec<String>, HashSet<String>) {
     let mut files: HashMap<String, LocalFile> = HashMap::new();
     let mut dirs: Vec<String> = Vec::new();
     let mut unreadable_files: HashSet<String> = HashSet::new();
+    let cfg_name = VaultService::resolve_config_dir_name(config_dir);
+    let trash_prefix = format!("{}/trash", cfg_name);
 
     let walker = WalkDir::new(v_path)
         .follow_links(false)
@@ -1579,7 +1594,7 @@ fn scan_local_vault(v_path: &Path) -> (HashMap<String, LocalFile>, Vec<String>, 
                 return true;
             }
             let name = e.file_name().to_string_lossy();
-            if name.starts_with('.') && name != ".urano" {
+            if name.starts_with('.') && name != ".urano" && name != cfg_name.as_str() {
                 return false;
             }
             name != "node_modules"
@@ -1597,7 +1612,7 @@ fn scan_local_vault(v_path: &Path) -> (HashMap<String, LocalFile>, Vec<String>, 
         }
 
         if entry.file_type().is_dir() {
-            if !rel_str.starts_with(".urano/trash") {
+            if !rel_str.starts_with(".urano/trash") && !rel_str.starts_with(&trash_prefix) {
                 dirs.push(rel_str);
             }
             continue;
@@ -1796,6 +1811,7 @@ async fn sync_vault_with_drive_impl(
     app: AppHandle,
     vault_path: String,
     vault_name: String,
+    config_dir: Option<String>,
     force_refresh: bool,
 ) -> Result<SyncSummary, String> {
     let token = if force_refresh {
@@ -1822,12 +1838,14 @@ async fn sync_vault_with_drive_impl(
     let vault_remote_id =
         find_or_create_remote_folder(&client, &token, &vault_name, Some(&root_vaults_id)).await?;
 
-    // Manifest of the previous pass (.urano/drive_sync_manifest.json)
-    let urano_dir = v_path.join(".urano");
-    let _ = fs::create_dir_all(&urano_dir);
-    let manifest_path = urano_dir.join("drive_sync_manifest.json");
+    // Manifest of the previous pass (<configDir>/drive_sync_manifest.json, falling back to .urano)
+    let cfg_dir = VaultService::resolve_config_dir(v_path, config_dir.as_deref());
+    let _ = fs::create_dir_all(&cfg_dir);
+    let manifest_path = cfg_dir.join("drive_sync_manifest.json");
+    let legacy_manifest_path = v_path.join(".urano").join("drive_sync_manifest.json");
 
     let mut manifest: DriveSyncManifest = fs::read_to_string(&manifest_path)
+        .or_else(|_| fs::read_to_string(&legacy_manifest_path))
         .ok()
         .and_then(|data| serde_json::from_str(&data).ok())
         .unwrap_or_default();
@@ -1839,7 +1857,7 @@ async fn sync_vault_with_drive_impl(
     manifest.remote_folder_id = vault_remote_id.clone();
 
     // 3. Scan both sides
-    let (local_files, local_dirs, unreadable_files) = scan_local_vault(v_path);
+    let (local_files, local_dirs, unreadable_files) = scan_local_vault(v_path, config_dir.as_deref());
 
     let mut remote_files: HashMap<String, DriveItem> = HashMap::new();
     let mut folder_cache: HashMap<String, String> = HashMap::new();
@@ -2050,7 +2068,8 @@ async fn sync_vault_with_drive_impl(
                 }
             }
 
-            PlannedOp::LocalTrash { rel, abs } => match move_to_local_trash(v_path, &rel, &abs) {
+            PlannedOp::LocalTrash { rel, abs } => {
+                match move_to_local_trash(v_path, config_dir.as_deref(), &rel, &abs) {
                 Ok(()) => {
                     manifest.files.remove(&rel);
                     emit_log(&app, "local_trash", Some(&rel), None);
@@ -2060,7 +2079,8 @@ async fn sync_vault_with_drive_impl(
                     failed_local_trash.insert(rel.clone());
                     record_error(&app, &rel, err);
                 }
-            },
+                }
+            }
 
             PlannedOp::RemoteTrash { rel, file_id } => match trash_remote_file(&client, &token, &file_id).await {
                 Ok(()) => {
@@ -2141,12 +2161,14 @@ pub async fn sync_vault_with_drive(
     app: AppHandle,
     vault_path: String,
     vault_name: String,
+    config_dir: Option<String>,
 ) -> Result<SyncSummary, String> {
     let _sync_guard = drive_sync_lock().lock().await;
     match sync_vault_with_drive_impl(
         app.clone(),
         vault_path.clone(),
         vault_name.clone(),
+        config_dir.clone(),
         false,
     )
     .await
@@ -2159,7 +2181,7 @@ pub async fn sync_vault_with_drive(
                     "[Drive Sync Error] Token rechazado durante la sincronización; renovando y reintentando…"
                 );
                 let retried =
-                    sync_vault_with_drive_impl(app, vault_path, vault_name, true).await;
+                    sync_vault_with_drive_impl(app, vault_path, vault_name, config_dir, true).await;
                 if let Err(ref retry_err) = retried {
                     eprintln!("[Drive Sync Error] {}", retry_err);
                 }
@@ -2175,6 +2197,7 @@ async fn download_remote_vault_impl(
     app: &AppHandle,
     remote_folder_id: String,
     local_dest_path: String,
+    config_dir: Option<String>,
     force_refresh: bool,
 ) -> Result<SyncSummary, String> {
     let token = if force_refresh {
@@ -2206,9 +2229,9 @@ async fn download_remote_vault_impl(
         }
     }
 
-    let urano_dir = dest_dir.join(".urano");
-    let _ = fs::create_dir_all(&urano_dir);
-    let manifest_path = urano_dir.join("drive_sync_manifest.json");
+    let cfg_dir = VaultService::resolve_config_dir(dest_dir, config_dir.as_deref());
+    let _ = fs::create_dir_all(&cfg_dir);
+    let manifest_path = cfg_dir.join("drive_sync_manifest.json");
 
     let mut manifest = DriveSyncManifest {
         vault_name: dest_dir
@@ -2300,12 +2323,14 @@ pub async fn download_remote_vault(
     app: AppHandle,
     remote_folder_id: String,
     local_dest_path: String,
+    config_dir: Option<String>,
 ) -> Result<SyncSummary, String> {
     let _sync_guard = drive_sync_lock().lock().await;
     match download_remote_vault_impl(
         &app,
         remote_folder_id.clone(),
         local_dest_path.clone(),
+        config_dir.clone(),
         false,
     )
     .await
@@ -2317,7 +2342,8 @@ pub async fn download_remote_vault(
                 eprintln!(
                     "[Drive Sync Error] Token rechazado al descargar bóveda; renovando y reintentando…"
                 );
-                download_remote_vault_impl(&app, remote_folder_id, local_dest_path, true).await
+                download_remote_vault_impl(&app, remote_folder_id, local_dest_path, config_dir, true)
+                    .await
             } else {
                 Err(err)
             }

@@ -271,18 +271,34 @@ impl VaultService {
             .to_lowercase()
     }
 
-    /// Resolves the vault's hidden configuration directory (defaults to `.urano`).
-    pub fn resolve_config_dir(vault_path: &Path, config_dir: Option<&str>) -> PathBuf {
+    /// Resolves the sanitized configuration directory name (defaults to `.urano`).
+    pub fn resolve_config_dir_name(config_dir: Option<&str>) -> String {
         let raw_cfg = config_dir.unwrap_or(".urano");
         let trimmed = raw_cfg.trim();
-        let cfg_name = if trimmed.is_empty() {
-            ".urano".to_string()
-        } else if trimmed.starts_with('.') {
+        if trimmed.is_empty()
+            || trimmed == "."
+            || trimmed == ".."
+            || trimmed.contains("..")
+            || trimmed.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|', '\0'])
+        {
+            return ".urano".to_string();
+        }
+        let prefixed = if trimmed.starts_with('.') {
             trimmed.to_string()
         } else {
             format!(".{}", trimmed)
         };
-        vault_path.join(cfg_name)
+        let cleaned = prefixed.trim_end_matches([' ', '.']);
+        if cleaned.is_empty() || cleaned == "." || cleaned == ".." {
+            ".urano".to_string()
+        } else {
+            cleaned.to_string()
+        }
+    }
+
+    /// Resolves the vault's hidden configuration directory (defaults to `.urano`).
+    pub fn resolve_config_dir(vault_path: &Path, config_dir: Option<&str>) -> PathBuf {
+        vault_path.join(Self::resolve_config_dir_name(config_dir))
     }
 
     /// Inspects whether the vault has already been initialized for the welcome note

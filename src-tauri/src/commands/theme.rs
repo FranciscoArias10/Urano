@@ -6,6 +6,7 @@
 //! - `<vault>/.urano/snippets/*.css`
 //! - `<vault>/.urano/snippets/*.css`
 
+use crate::services::vault::VaultService;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -38,16 +39,26 @@ struct RawManifest {
     author_url: Option<String>,
 }
 
-fn get_theme_dirs(vault_path: &str) -> Vec<(PathBuf, &'static str)> {
-    vec![
-        (Path::new(vault_path).join(".urano").join("themes"), "urano"),
-    ]
+fn get_theme_dirs(vault_path: &str, config_dir: Option<&str>) -> Vec<(PathBuf, &'static str)> {
+    let v_path = Path::new(vault_path);
+    let primary = VaultService::resolve_config_dir(v_path, config_dir).join("themes");
+    let fallback = v_path.join(".urano").join("themes");
+    if primary == fallback {
+        vec![(primary, "urano")]
+    } else {
+        vec![(primary, "urano"), (fallback, "urano")]
+    }
 }
 
-fn get_snippet_dirs(vault_path: &str) -> Vec<(PathBuf, &'static str)> {
-    vec![
-        (Path::new(vault_path).join(".urano").join("snippets"), "urano"),
-    ]
+fn get_snippet_dirs(vault_path: &str, config_dir: Option<&str>) -> Vec<(PathBuf, &'static str)> {
+    let v_path = Path::new(vault_path);
+    let primary = VaultService::resolve_config_dir(v_path, config_dir).join("snippets");
+    let fallback = v_path.join(".urano").join("snippets");
+    if primary == fallback {
+        vec![(primary, "urano")]
+    } else {
+        vec![(primary, "urano"), (fallback, "urano")]
+    }
 }
 
 fn is_safe_single_name(name: &str) -> bool {
@@ -119,11 +130,14 @@ fn find_theme_folder(dir: &Path, theme_name: &str) -> Option<PathBuf> {
 
 /// Lista todos los temas instalados en `.urano/themes`.
 #[tauri::command]
-pub fn list_installed_themes(vault_path: String) -> Result<Vec<InstalledTheme>, String> {
+pub fn list_installed_themes(
+    vault_path: String,
+    config_dir: Option<String>,
+) -> Result<Vec<InstalledTheme>, String> {
     let mut themes = Vec::new();
     let mut seen = std::collections::HashSet::new();
 
-    for (dir, source) in get_theme_dirs(&vault_path) {
+    for (dir, source) in get_theme_dirs(&vault_path, config_dir.as_deref()) {
         if !dir.exists() {
             continue;
         }
@@ -191,11 +205,15 @@ pub fn list_installed_themes(vault_path: String) -> Result<Vec<InstalledTheme>, 
 
 /// Lee el contenido de `theme.css` para el tema especificado.
 #[tauri::command]
-pub fn read_theme_css(vault_path: String, theme_name: String) -> Result<String, String> {
+pub fn read_theme_css(
+    vault_path: String,
+    theme_name: String,
+    config_dir: Option<String>,
+) -> Result<String, String> {
     if theme_name.contains('/') || theme_name.contains('\\') || theme_name.contains("..") {
         return Err(format!("Nombre de tema inválido: {theme_name}"));
     }
-    for (dir, _) in get_theme_dirs(&vault_path) {
+    for (dir, _) in get_theme_dirs(&vault_path, config_dir.as_deref()) {
         if let Some(theme_folder) = find_theme_folder(&dir, &theme_name) {
             let css_file = theme_folder.join("theme.css");
             if css_file.is_file() {
@@ -208,11 +226,15 @@ pub fn read_theme_css(vault_path: String, theme_name: String) -> Result<String, 
 
 /// Desinstala un tema eliminando su carpeta de la bóveda de forma segura.
 #[tauri::command]
-pub fn uninstall_theme(vault_path: String, theme_name: String) -> Result<(), String> {
+pub fn uninstall_theme(
+    vault_path: String,
+    theme_name: String,
+    config_dir: Option<String>,
+) -> Result<(), String> {
     if theme_name.contains('/') || theme_name.contains('\\') || theme_name.contains("..") {
         return Err(format!("Nombre de tema inválido: {theme_name}"));
     }
-    for (dir, _) in get_theme_dirs(&vault_path) {
+    for (dir, _) in get_theme_dirs(&vault_path, config_dir.as_deref()) {
         if let Some(theme_folder) = find_theme_folder(&dir, &theme_name) {
             let canon_dir = fs::canonicalize(&dir).map_err(|e| e.to_string())?;
             let canon_target = fs::canonicalize(&theme_folder).map_err(|e| e.to_string())?;
@@ -228,19 +250,22 @@ pub fn uninstall_theme(vault_path: String, theme_name: String) -> Result<(), Str
 
 /// Abre la carpeta `themes` en el explorador de archivos nativo del SO.
 #[tauri::command]
-pub fn open_themes_folder(vault_path: String) -> Result<(), String> {
-    let dir = Path::new(&vault_path).join(".urano").join("themes");
+pub fn open_themes_folder(vault_path: String, config_dir: Option<String>) -> Result<(), String> {
+    let dir = VaultService::resolve_config_dir(Path::new(&vault_path), config_dir.as_deref()).join("themes");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     open::that_detached(&dir).map_err(|e| format!("No se pudo abrir la carpeta de temas: {e}"))
 }
 
-/// Lista todos los archivos `.css` de snippets en `.urano/snippets`.
+/// Lista todos los archivos `.css` de snippets en `<configDir>/snippets`.
 #[tauri::command]
-pub fn list_css_snippets(vault_path: String) -> Result<Vec<SnippetInfo>, String> {
+pub fn list_css_snippets(
+    vault_path: String,
+    config_dir: Option<String>,
+) -> Result<Vec<SnippetInfo>, String> {
     let mut snippets = Vec::new();
     let mut seen = std::collections::HashSet::new();
 
-    for (dir, source) in get_snippet_dirs(&vault_path) {
+    for (dir, source) in get_snippet_dirs(&vault_path, config_dir.as_deref()) {
         if !dir.exists() {
             continue;
         }
@@ -287,11 +312,15 @@ pub fn list_css_snippets(vault_path: String) -> Result<Vec<SnippetInfo>, String>
 
 /// Lee el contenido CSS de un snippet.
 #[tauri::command]
-pub fn read_snippet_css(vault_path: String, snippet_name: String) -> Result<String, String> {
+pub fn read_snippet_css(
+    vault_path: String,
+    snippet_name: String,
+    config_dir: Option<String>,
+) -> Result<String, String> {
     if !is_safe_single_name(&snippet_name) {
         return Err(format!("Nombre de snippet inválido: {snippet_name}"));
     }
-    for (dir, _) in get_snippet_dirs(&vault_path) {
+    for (dir, _) in get_snippet_dirs(&vault_path, config_dir.as_deref()) {
         let direct = dir.join(format!("{snippet_name}.css"));
         if direct.is_file() {
             return fs::read_to_string(&direct).map_err(|e| e.to_string());
@@ -317,19 +346,20 @@ pub fn read_snippet_css(vault_path: String, snippet_name: String) -> Result<Stri
 
 /// Abre la carpeta de snippets en el explorador nativo.
 #[tauri::command]
-pub fn open_snippets_folder(vault_path: String) -> Result<(), String> {
-    let dir = Path::new(&vault_path).join(".urano").join("snippets");
+pub fn open_snippets_folder(vault_path: String, config_dir: Option<String>) -> Result<(), String> {
+    let dir = VaultService::resolve_config_dir(Path::new(&vault_path), config_dir.as_deref()).join("snippets");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     open::that_detached(&dir).map_err(|e| format!("No se pudo abrir la carpeta de fragmentos: {e}"))
 }
 
-/// Descarga e instala un tema de la comunidad desde GitHub directamente en `.urano/themes/<name>`.
+/// Descarga e instala un tema de la comunidad desde GitHub directamente en `<configDir>/themes/<name>`.
 #[tauri::command]
 pub async fn install_community_theme(
     vault_path: String,
     repo: String,
     theme_name: String,
     branch: Option<String>,
+    config_dir: Option<String>,
 ) -> Result<String, String> {
     if !is_safe_single_name(&theme_name) {
         return Err(format!("Nombre de tema inválido: {theme_name}"));
@@ -337,7 +367,9 @@ pub async fn install_community_theme(
     if !is_safe_repo_slug(&repo) {
         return Err(format!("Repositorio de tema inválido: {repo}"));
     }
-    let target_dir = Path::new(&vault_path).join(".urano").join("themes").join(theme_name.trim());
+    let target_dir = VaultService::resolve_config_dir(Path::new(&vault_path), config_dir.as_deref())
+        .join("themes")
+        .join(theme_name.trim());
     fs::create_dir_all(&target_dir).map_err(|e| format!("No se pudo crear la carpeta del tema: {e}"))?;
 
     let b = branch.unwrap_or_else(|| "HEAD".to_string());
@@ -390,7 +422,7 @@ mod tests {
         let marker = vault.join("keep.md");
         fs::write(&marker, "important").unwrap();
 
-        let res = uninstall_theme(vault.to_string_lossy().into_owned(), "../..".to_string());
+        let res = uninstall_theme(vault.to_string_lossy().into_owned(), "../..".to_string(), None);
         assert!(res.is_err());
         assert!(marker.exists());
 
@@ -405,7 +437,7 @@ mod tests {
         fs::write(folder.join("theme.css"), "body { color: red; }").unwrap();
         fs::write(folder.join("manifest.json"), r#"{"name": "Minimal"}"#).unwrap();
 
-        let res = uninstall_theme(vault.to_string_lossy().into_owned(), "Minimal".to_string());
+        let res = uninstall_theme(vault.to_string_lossy().into_owned(), "Minimal".to_string(), None);
         assert!(res.is_ok());
         assert!(!folder.exists());
 
@@ -418,11 +450,11 @@ mod tests {
         let snippet_file = vault.join(".urano").join("snippets").join("Custom.CSS");
         fs::write(&snippet_file, "body { opacity: 1; }").unwrap();
 
-        let list = list_css_snippets(vault.to_string_lossy().into_owned()).unwrap();
+        let list = list_css_snippets(vault.to_string_lossy().into_owned(), None).unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].name, "Custom");
 
-        let css = read_snippet_css(vault.to_string_lossy().into_owned(), "Custom".to_string()).unwrap();
+        let css = read_snippet_css(vault.to_string_lossy().into_owned(), "Custom".to_string(), None).unwrap();
         assert_eq!(css, "body { opacity: 1; }");
 
         let _ = fs::remove_dir_all(&vault);
