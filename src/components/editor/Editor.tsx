@@ -48,6 +48,7 @@ import {
   type ImageEmbedInfo,
 } from '../../editor/imageExtension';
 import { spellcheckExtension, triggerSpellCheckEffect } from '../../editor/spellcheckExtension';
+import { createVimExtension } from '../../editor/vimExtension';
 import {
   clearPendingEditorJump,
   computeJumpSelectionInDoc,
@@ -184,6 +185,7 @@ export const Editor: React.FC<EditorProps> = ({
   const showInlineTitle = useSettingsStore((st) => st.settings.showInlineTitle);
   const autoPairBrackets = useSettingsStore((st) => st.settings.autoPairBrackets);
   const autoPairMarkdown = useSettingsStore((st) => st.settings.autoPairMarkdown);
+  const vimMode = useSettingsStore((st) => st.settings.vimMode);
   const propertiesInDocument = useSettingsStore((st) => st.settings.propertiesInDocument);
   const backlinkPluginEnabled = Boolean(
     useSettingsStore((st) => st.settings.corePlugins.backlink)
@@ -281,6 +283,7 @@ export const Editor: React.FC<EditorProps> = ({
     autoPairBrackets: boolean;
     autoPairMarkdown: boolean;
     smartIndentLists: boolean;
+    vimMode: boolean;
   }) => [
     EditorState.tabSize.of(s.tabSize),
     indentUnit.of(s.indentUsingTabs ? '\t' : ' '.repeat(s.tabSize)),
@@ -388,6 +391,7 @@ export const Editor: React.FC<EditorProps> = ({
     }),
     ...(s.autoPairBrackets || s.autoPairMarkdown ? [closeBrackets()] : []),
     ...(s.spellcheck ? spellcheckExtension : []),
+    ...(s.vimMode ? [createVimExtension()] : []),
   ];
 
   const editorMode = viewMode ?? 'live-preview';
@@ -763,6 +767,7 @@ export const Editor: React.FC<EditorProps> = ({
             autoPairBrackets,
             autoPairMarkdown,
             smartIndentLists,
+            vimMode,
           })
         ),
         createImageDropPasteHandler(),
@@ -917,6 +922,7 @@ export const Editor: React.FC<EditorProps> = ({
             autoPairBrackets,
             autoPairMarkdown,
             smartIndentLists,
+            vimMode,
           })
         ),
         triggerSpellCheckEffect.of(true),
@@ -937,6 +943,7 @@ export const Editor: React.FC<EditorProps> = ({
     language,
     autoPairBrackets,
     autoPairMarkdown,
+    vimMode,
   ]);
 
   // Re-validate visible words when the custom dictionary changes (Settings → Editor,
