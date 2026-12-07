@@ -16,6 +16,7 @@ export interface LanguageDropdownProps {
   value: string;
   languages: LanguageOption[];
   onChange: (code: string) => void;
+  onOpen?: () => void;
   ariaLabel?: string;
   disabled?: boolean;
   direction?: 'up' | 'down';
@@ -26,6 +27,7 @@ export const LanguageDropdown: React.FC<LanguageDropdownProps> = ({
   value,
   languages,
   onChange,
+  onOpen,
   ariaLabel,
   disabled,
   direction = 'down',
@@ -91,9 +93,16 @@ export const LanguageDropdown: React.FC<LanguageDropdownProps> = ({
   }, [open, activeIndex]);
 
   const onButtonKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape' && open) {
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      return;
+    }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
       if (disabled) return;
+      onOpen?.();
       setActiveIndex(selectedIndex);
       setOpen(true);
     }
@@ -133,6 +142,7 @@ export const LanguageDropdown: React.FC<LanguageDropdownProps> = ({
         return;
       case 'Escape':
         e.preventDefault();
+        e.stopPropagation();
         setOpen(false);
         buttonRef.current?.focus({ preventScroll: true });
         return;
@@ -176,6 +186,7 @@ export const LanguageDropdown: React.FC<LanguageDropdownProps> = ({
         onClick={(e) => {
           e.stopPropagation();
           if (disabled) return;
+          if (!open) onOpen?.();
           setActiveIndex(selectedIndex);
           setOpen((prev) => !prev);
         }}
