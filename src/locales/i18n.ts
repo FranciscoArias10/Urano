@@ -275,9 +275,12 @@ export function getCustomLocales(): CustomLocaleMeta[] {
 
 /** Claves de `en.json` que el idioma activo todavía no traduce (útil para la comunidad). */
 export function getUntranslatedKeys(): string[] {
-  if (language === DEFAULT_LANGUAGE) return [];
+  const base = baseOf(language);
+  if (language === DEFAULT_LANGUAGE || base === DEFAULT_LANGUAGE) return [];
   const own = {
+    ...(base !== language ? bundledCache.get(base) ?? {} : {}),
     ...(bundledCache.get(language) ?? {}),
+    ...(base !== language ? custom.get(base)?.flat ?? {} : {}),
     ...(custom.get(language)?.flat ?? {}),
   };
   return Object.keys(baseline).filter((k) => !(k in own));
