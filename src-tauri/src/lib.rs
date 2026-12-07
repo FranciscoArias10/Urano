@@ -12,6 +12,7 @@ use std::sync::Arc;
 pub fn run() {
     // `.env` (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET) before anything reads the environment.
     commands::drive_sync::load_dotenv();
+    commands::window::apply_saved_hardware_acceleration();
 
     let oauth_service = Arc::new(OAuthService::new());
 
@@ -131,6 +132,7 @@ pub fn run() {
             commands::window::set_window_decorations,
             commands::window::open_settings_window,
             commands::window::set_custom_window_icon,
+            commands::window::set_hardware_acceleration,
             commands::window::get_launch_args,
             commands::theme::list_installed_themes,
             commands::theme::read_theme_css,
