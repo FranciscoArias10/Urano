@@ -85,7 +85,14 @@ export const useLocaleStore = create<LocaleStoreState>((set, get) => ({
     }
     // Configuración global de Urano (localStorage + .urano/settings.json)
     const settings = useSettingsStore.getState();
-    if (settings.settings.language !== next) settings.setSetting('language', next);
+    if (settings.settings.language !== next) {
+      settings.setSetting('language', next);
+    } else {
+      invoke('set_spellcheck_language', {
+        lang: next,
+        enabled: settings.settings.spellcheck,
+      }).catch(() => {});
+    }
   },
 
   loadVaultLocales: async (vaultPath) => {
