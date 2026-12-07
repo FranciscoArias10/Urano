@@ -161,10 +161,14 @@ export const SyncConfigModal: React.FC = () => {
   useEffect(() => {
     if (!showConfigModal) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [showConfigModal, close]);
 
   if (!showConfigModal) return null;
@@ -273,7 +277,7 @@ export const SyncConfigModal: React.FC = () => {
                   />
                 ) : (
                   <div className="w-9 h-9 rounded-full bg-emerald-600/30 text-emerald-300 flex items-center justify-center font-bold shrink-0">
-                    {user.name.charAt(0).toUpperCase()}
+                    {(user.name || user.email || 'U').charAt(0).toUpperCase()}
                   </div>
                 )}
                 <div className="min-w-0">
