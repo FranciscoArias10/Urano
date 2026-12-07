@@ -79,3 +79,39 @@ pub fn get_custom_locales_dir(
 pub fn open_path(path: String) -> Result<(), String> {
     open::that_detached(&path).map_err(|e| format!("No se pudo abrir {path}: {e}"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn custom_locales_honor_config_override_and_normalize_codes() {
+        let tmp = std::env::temp_dir().join(format!("urano_locales_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let dir = get_custom_locales_dir(
+            tmp.to_string_lossy().into_owned(),
+            Some(".custom-cfg".to_string()),
+        )
+        .unwrap();
+        assert!(dir.ends_with("locales"));
+        assert!(dir.contains(".custom-cfg"));
+
+        fs::write(
+            Path::new(&dir).join("pt_BR.JSON"),
+            r#"{"_meta":{"name":"Portuguese (BR)"},"settings":{"tab":{"general":"Sobre"}}}"#,
+        )
+        .unwrap();
+
+        let loaded = list_custom_locales(
+            tmp.to_string_lossy().into_owned(),
+            Some(".custom-cfg".to_string()),
+        )
+        .unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].code, "pt-br");
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+}
