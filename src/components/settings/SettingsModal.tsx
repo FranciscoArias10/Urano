@@ -24,6 +24,7 @@ import { RibbonConfigModal } from './interface/RibbonConfigModal';
 import { ExcludedFilesModal } from './ExcludedFilesModal';
 import { FileRecoveryModal } from '../recovery/FileRecoveryModal';
 import { useNoticeStore } from '../common/Notice';
+import { useSyncStore } from '../../stores/syncStore';
 import { HotkeysSettingsTab } from './hotkeys/HotkeysSettingsTab';
 import { CorePluginsSettingsTab } from './plugins/CorePluginsSettingsTab';
 import './settingsStyles.css';
@@ -340,6 +341,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return;
       if (e.key === 'Escape') {
+        if (useSyncStore.getState().showConfigModal) {
+          e.preventDefault();
+          e.stopPropagation();
+          useSyncStore.getState().setShowConfigModal(false);
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         if (showClearRecoveryConfirm) {
