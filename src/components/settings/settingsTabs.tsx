@@ -66,12 +66,14 @@ import {
 } from '../../stores/settingsStore';
 import { useSyncStore } from '../../stores/syncStore';
 import { useLocaleStore } from '../../stores/localeStore';
+import { getUntranslatedKeys, t as translateRoot } from '../../locales/i18n';
 import { LanguageDropdown } from './LanguageDropdown';
 import { useVaultStore } from '../../stores/vaultStore';
 import { useNoticeStore } from '../common/Notice';
 import { themeService } from '../../services/themeService';
 import { invoke, convertFileSrc } from '@tauri-apps/api/core';
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
+import { openExternalUrl } from '../../editor/liveMarkdown';
 import { ThemeSelectorControl, InstalledThemesRow } from './appearance/ThemeSelectorControl';
 import type { CommandItem } from '../palette/CommandPalette';
 import {
@@ -474,32 +476,35 @@ export async function checkUranoUpdates(): Promise<{
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6000);
   try {
-    const releaseResp = await fetch(
-      'https://api.github.com/repos/FranciscoArias10/Urano/releases/latest',
-      {
-        headers: { Accept: 'application/vnd.github+json' },
-        signal: controller.signal,
-      }
-    );
-    if (releaseResp.ok) {
-      const data = (await releaseResp.json()) as { tag_name?: string; name?: string };
-      const remoteVer = (data.tag_name || data.name || '').trim().replace(/^v/i, '');
-      if (remoteVer && isNewerSemver(remoteVer, URANO_VERSION)) {
-        return { status: 'update-available', latestVersion: remoteVer };
-      }
-      return { status: 'up-to-date' };
-    }
-    if (releaseResp.status === 404) {
-      const pkgResp = await fetch(
-        'https://raw.githubusercontent.com/FranciscoArias10/Urano/master/package.json',
-        { signal: controller.signal }
+    try {
+      const releaseResp = await fetch(
+        'https://api.github.com/repos/FranciscoArias10/Urano/releases/latest',
+        {
+          headers: { Accept: 'application/vnd.github+json' },
+          signal: controller.signal,
+        }
       );
-      if (pkgResp.ok) {
-        const pkg = (await pkgResp.json()) as { version?: string };
-        const remoteVer = (pkg.version || '').trim().replace(/^v/i, '');
+      if (releaseResp.ok) {
+        const data = (await releaseResp.json()) as { tag_name?: string; name?: string };
+        const remoteVer = (data.tag_name || data.name || '').trim().replace(/^v/i, '');
         if (remoteVer && isNewerSemver(remoteVer, URANO_VERSION)) {
           return { status: 'update-available', latestVersion: remoteVer };
         }
+        return { status: 'up-to-date' };
+      }
+    } catch {
+      // Fall back to raw package.json when GitHub REST API is unreachable or rate-limited
+    }
+
+    const pkgResp = await fetch(
+      'https://raw.githubusercontent.com/FranciscoArias10/Urano/master/package.json',
+      { signal: controller.signal }
+    );
+    if (pkgResp.ok) {
+      const pkg = (await pkgResp.json()) as { version?: string };
+      const remoteVer = (pkg.version || '').trim().replace(/^v/i, '');
+      if (remoteVer && isNewerSemver(remoteVer, URANO_VERSION)) {
+        return { status: 'update-available', latestVersion: remoteVer };
       }
       return { status: 'up-to-date' };
     }
@@ -590,7 +595,10 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
 
   /* ---------------- General ("about") ---------------- */
   const accountDesc = sync.isAuthenticated && sync.user
-    ? t('general.yourAccountDesc', { name: sync.user.name, email: sync.user.email })
+    ? t('general.yourAccountDesc', {
+        name: sync.user.name || sync.user.email,
+        email: sync.user.email,
+      })
     : t('general.yourAccountDescNoLogin');
 
   const general: SettingTabDef = {
@@ -642,7 +650,17 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
                 value={language}
                 languages={languages}
                 ariaLabel={t('general.language')}
-                onChange={(code) => void setLanguage(code)}
+                onOpen={() => {
+                  const v = useVaultStore.getState().activeVault;
+                  if (v) void useLocaleStore.getState().loadVaultLocales(v);
+                }}
+                onChange={async (code) => {
+                  await setLanguage(code);
+                  const missing = getUntranslatedKeys().length;
+                  if (missing > 0) {
+                    showNotice(translateRoot('i18n.missingKeys', { count: missing }), 4000, 'info');
+                  }
+                }}
               />
             ),
           },
@@ -670,9 +688,20 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
               </>
             ) : (
               <>
-                <SettingButton onClick={() => sync.loginWithGoogle()}>{t('general.logIn')}</SettingButton>
                 <SettingButton
-                  onClick={() => window.open('https://accounts.google.com/signup', '_blank', 'noopener')}
+                  loading={sync.isAuthenticating}
+                  onClick={async () => {
+                    const ok = await sync.loginWithGoogle();
+                    if (!ok) {
+                      const errMsg = useSyncStore.getState().errorMessage;
+                      if (errMsg) showNotice(errMsg, 5000, 'error');
+                    }
+                  }}
+                >
+                  {t('general.logIn')}
+                </SettingButton>
+                <SettingButton
+                  onClick={() => openExternalUrl('https://accounts.google.com/signup')}
                 >
                   {t('general.signUp')}
                 </SettingButton>
@@ -691,10 +720,10 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
             descText: `${t('general.commercialLicenseDesc')} ${t('general.learnMore')}`,
             control: (
               <>
-                <SettingButton onClick={() => showNotice('Urano is free and open: no license needed.', 3000, 'info')}>
+                <SettingButton onClick={() => showNotice(t('general.freeLicenseNotice'), 3000, 'info')}>
                   {t('general.activate')}
                 </SettingButton>
-                <SettingButton onClick={() => window.open('https://github.com/FranciscoArias10/Urano', '_blank', 'noopener')}>
+                <SettingButton onClick={() => openExternalUrl('https://github.com/FranciscoArias10/Urano')}>
                   {t('general.purchase')}
                 </SettingButton>
               </>
