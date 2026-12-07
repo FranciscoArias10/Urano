@@ -366,6 +366,7 @@ export const DEFAULT_SETTINGS: UranoSettings = {
 };
 
 const LOCAL_STORAGE_KEY = 'urano_settings';
+const STARTUP_MS_STORAGE_KEY = 'urano_last_startup_ms';
 /** Key read by `linkRefactorService.getAlwaysUpdateLinksPref()`; kept in sync. */
 const LINKS_PREF_KEY = 'urano_always_update_links';
 
@@ -903,7 +904,15 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   vaultPath: null,
   isOpen: false,
   activeTabId: 'general',
-  startupMs: null,
+  startupMs: (() => {
+    if (typeof window === 'undefined' || typeof localStorage === 'undefined') return null;
+    const isStandalone =
+      new URLSearchParams(window.location.search).get('window') === 'settings' ||
+      window.location.hash.includes('window=settings');
+    if (!isStandalone) return null;
+    const raw = Number(localStorage.getItem(STARTUP_MS_STORAGE_KEY));
+    return Number.isFinite(raw) && raw > 0 ? raw : null;
+  })(),
   hotkeySearchQuery: '',
   fileSnapshots: readLocalSnapshots(
     initialSettings.fileRecoveryHistoryLength,
@@ -1058,6 +1067,10 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
         lang: next.language,
         enabled: next.spellcheck,
       }).catch(() => {});
+    }
+
+    if (key === 'hardwareAcceleration') {
+      invoke('set_hardware_acceleration', { enabled: Boolean(value) }).catch(() => {});
     }
   },
 
@@ -1334,6 +1347,9 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
         lang: merged.language,
         enabled: merged.spellcheck,
       }).catch(() => {});
+      invoke('set_hardware_acceleration', {
+        enabled: Boolean(merged.hardwareAcceleration),
+      }).catch(() => {});
     } catch {
       // No settings file yet: seed the vault with the current (localStorage) settings
       const current = get().settings;
@@ -1374,7 +1390,15 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
 
   markStartupComplete: () => {
     if (get().startupMs !== null) return;
-    set({ startupMs: Math.round(performance.now()) });
+    const measured = Math.round(performance.now());
+    set({ startupMs: measured });
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(STARTUP_MS_STORAGE_KEY, String(measured));
+      } catch {
+        // localStorage unavailable
+      }
+    }
   },
 }));
 
@@ -1405,6 +1429,11 @@ if (typeof window !== 'undefined') {
         }
       } catch (err) {
         console.error('Error syncing settings from storage event:', err);
+      }
+    } else if (event.key === STARTUP_MS_STORAGE_KEY && event.newValue) {
+      const raw = Number(event.newValue);
+      if (Number.isFinite(raw) && raw > 0) {
+        useSettingsStore.setState({ startupMs: raw });
       }
     } else if (
       event.key === getSnapshotsStorageKey(useSettingsStore.getState().vaultPath)
