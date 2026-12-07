@@ -350,6 +350,77 @@ pub fn set_custom_window_icon(
     Ok(())
 }
 
+pub fn append_disable_gpu_arg(existing: &str) -> String {
+    if existing.split_whitespace().any(|arg| arg == "--disable-gpu") {
+        existing.trim().to_string()
+    } else if existing.trim().is_empty() {
+        "--disable-gpu".to_string()
+    } else {
+        format!("{} --disable-gpu", existing.trim())
+    }
+}
+
+pub fn apply_saved_hardware_acceleration() {
+    let mut candidates = Vec::new();
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        candidates.push(std::path::PathBuf::from(appdata).join("com.urano.desktop"));
+    }
+    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+        candidates.push(std::path::PathBuf::from(xdg).join("com.urano.desktop"));
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        let home_dir = std::path::PathBuf::from(home);
+        candidates.push(home_dir.join(".config").join("com.urano.desktop"));
+        candidates.push(
+            home_dir
+                .join("Library")
+                .join("Application Support")
+                .join("com.urano.desktop"),
+        );
+    }
+
+    let hw_disabled = candidates.into_iter().any(|dir| {
+        std::fs::read_to_string(dir.join("hardware_acceleration.txt"))
+            .map(|v| v.trim().eq_ignore_ascii_case("false"))
+            .unwrap_or(false)
+    });
+
+    if !hw_disabled {
+        return;
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let existing = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").unwrap_or_default();
+        let next = append_disable_gpu_arg(&existing);
+        if next != existing.trim() {
+            std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", next);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() {
+            std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+        }
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+    }
+}
+
+#[tauri::command]
+pub fn set_hardware_acceleration(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    use tauri::Manager;
+    let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&config_dir).map_err(|e| e.to_string())?;
+    std::fs::write(
+        config_dir.join("hardware_acceleration.txt"),
+        if enabled { "true" } else { "false" },
+    )
+    .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn get_launch_args() -> Vec<String> {
     std::env::args().skip(1).collect()
@@ -372,5 +443,18 @@ mod tests {
         assert!(!is_rect_visible_on_monitors(-32_000, -32_000, 1200, 800, &monitors));
         assert!(!is_rect_visible_on_monitors(2400, 100, 1200, 800, &monitors));
         assert!(!is_rect_visible_on_monitors(100, 100, 200, 150, &monitors));
+    }
+
+    #[test]
+    fn append_disable_gpu_arg_is_idempotent_and_preserves_existing_flags() {
+        assert_eq!(append_disable_gpu_arg(""), "--disable-gpu");
+        assert_eq!(
+            append_disable_gpu_arg("--autoplay-policy=no-user-gesture-required"),
+            "--autoplay-policy=no-user-gesture-required --disable-gpu"
+        );
+        assert_eq!(
+            append_disable_gpu_arg("--disable-gpu --foo"),
+            "--disable-gpu --foo"
+        );
     }
 }
