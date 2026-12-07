@@ -39,6 +39,7 @@ const MAX_LOG_ENTRIES = 200;
 const LS_AUTO_SYNC = 'urano_auto_sync';
 const LS_LAST_SYNCED = 'urano_last_synced';
 const LS_LAST_SYNCED_TS = 'urano_last_synced_ts';
+const LS_AUTH_SYNC_TS = 'urano_auth_sync_ts';
 
 let autoSyncTimer: ReturnType<typeof setTimeout> | null = null;
 /** Change notified while a sync was already running → re-run once it finishes. */
@@ -260,7 +261,8 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
           applyProfile(profile);
           set({ errorMessage: null });
           applyStatus(isBrowserOnline() ? 'idle' : 'offline');
-          addLog(t('sync.log.authSuccessUser', { name: profile.name }), 'success');
+          addLog(t('sync.log.authSuccessUser', { name: profile.name || profile.email }), 'success');
+          writeLS(LS_AUTH_SYNC_TS, String(Date.now()));
           // App.tsx reacts to `isAuthenticated` and syncs the open vault right away.
           return true;
         }
@@ -299,6 +301,7 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
         showConfigModal: false,
       });
       get().addLog(t('sync.log.loggedOut'), 'info');
+      writeLS(LS_AUTH_SYNC_TS, String(Date.now()));
     },
 
     fetchRemoteVaults: async () => {
@@ -596,6 +599,13 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => useSyncStore.getState().handleConnectivityChange(true));
   window.addEventListener('offline', () => useSyncStore.getState().handleConnectivityChange(false));
+  window.addEventListener('storage', (e) => {
+    if (e.key === LS_AUTH_SYNC_TS) {
+      void useSyncStore.getState().checkAuthStatus();
+    } else if (e.key === LS_AUTO_SYNC) {
+      useSyncStore.setState({ autoSyncEnabled: e.newValue !== 'false' });
+    }
+  });
   listen<SyncLogEvent>('drive-sync:log', (event) => {
     useSyncStore.getState().handleBackendLogEvent(event.payload);
   }).catch(() => {
