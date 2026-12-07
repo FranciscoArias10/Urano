@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react';
 import { ChevronsUpDown, X } from 'lucide-react';
+import { openExternalUrl } from '../../editor/liveMarkdown';
 
 /* ----------------------------------------------------------------------------
  * Primitive building blocks mirroring Urano's `Setting` component family
@@ -182,6 +183,7 @@ export const SettingButton: React.FC<SettingButtonProps> = ({
   cta,
   warning,
   loading,
+  disabled,
   className,
   children,
   ...rest
@@ -189,6 +191,7 @@ export const SettingButton: React.FC<SettingButtonProps> = ({
   <button
     type="button"
     {...rest}
+    disabled={Boolean(disabled || loading)}
     className={`setting-button${cta ? ' mod-cta' : ''}${warning ? ' mod-warning' : ''}${
       loading ? ' mod-loading' : ''
     }${className ? ` ${className}` : ''}`}
@@ -226,7 +229,16 @@ export const SettingLink: React.FC<{
 }> = ({ href, onClick, children }) => {
   if (href) {
     return (
-      <a href={href} target="_blank" rel="noopener noreferrer">
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openExternalUrl(href);
+        }}
+      >
         {children}
       </a>
     );
