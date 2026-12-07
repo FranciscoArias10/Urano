@@ -7,7 +7,8 @@ import { getConfigFolder, useSettingsStore, URANO_ACCENT } from '../../stores/se
 import { useVaultStore } from '../../stores/vaultStore';
 import { useSyncStore } from '../../stores/syncStore';
 import { applyBaseTheme, themeService } from '../../services/themeService';
-import { useT } from '../../stores/localeStore';
+import { useLocaleStore, useT } from '../../stores/localeStore';
+import { openExternalUrl } from '../../editor/liveMarkdown';
 import { invoke } from '@tauri-apps/api/core';
 import { WindowControls } from '../layout/WindowControls';
 import type { CommandItem } from '../palette/CommandPalette';
@@ -112,6 +113,7 @@ export const SettingsWindow: React.FC = () => {
       const name = clean ? clean.split(/[\\/]/).filter(Boolean).pop() || null : null;
       useVaultStore.setState({ activeVault: clean, vaultName: name, fileTree: [] });
       useSyncStore.getState().syncVaultContext(clean);
+      void useLocaleStore.getState().loadVaultLocales(clean);
       if (clean) {
         useSettingsStore.getState().loadFromVault(clean).catch(() => {});
       } else {
@@ -129,18 +131,33 @@ export const SettingsWindow: React.FC = () => {
         applyVaultContext(e.newValue);
       }
     };
+    const onFocus = () => {
+      const currentVault = useVaultStore.getState().activeVault;
+      if (currentVault) {
+        void useLocaleStore.getState().loadVaultLocales(currentVault);
+      }
+    };
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
+
+  useEffect(() => {
+    void useLocaleStore.getState().loadVaultLocales(activeVault ?? null);
+  }, [activeVault, settings.configFolderOverride]);
 
   const handleHelpClick = () => {
     showNotice(t('app.notices.shortcutsHelp'), 5000, 'info');
+    openExternalUrl('https://github.com/FranciscoArias10/Urano#readme');
   };
 
   const handleOpenLocalesFolder = async () => {
     const vaultPath = useVaultStore.getState().activeVault;
     if (!vaultPath) {
-      window.open('https://github.com/FranciscoArias10/Urano#languages', '_blank', 'noopener');
+      openExternalUrl('https://github.com/FranciscoArias10/Urano#languages');
       return;
     }
     const configDir = getConfigFolder(useSettingsStore.getState().settings);
