@@ -25,6 +25,7 @@ import { CanvasView, flushActiveCanvasIfNeeded } from './components/canvas/Canva
 import { BaseView } from './components/base/BaseView';
 import { ImageView } from './components/image/ImageView';
 import { clearImageBlobUrlCache } from './editor/imageExtension';
+import { openExternalUrl } from './editor/liveMarkdown';
 import { isImagePath } from './services/storageAdapter';
 import {
   getRelativeVaultPath,
@@ -382,27 +383,13 @@ const MainApp: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, [vaultSwitcherAnchor]);
 
-  // Sincronización inicial de idioma para el corrector nativo y comprobación automática de actualizaciones
+  // Sincronización inicial de idioma para el corrector nativo
   useEffect(() => {
     const currentLang = useLocaleStore.getState().locale || useSettingsStore.getState().language || 'en';
     invoke('set_spellcheck_language', {
       lang: currentLang,
       enabled: useSettingsStore.getState().settings.spellcheck,
     }).catch(() => {});
-
-    if (useSettingsStore.getState().settings.autoUpdate) {
-      void checkUranoUpdates().then((res) => {
-        if (res.status === 'update-available' && res.latestVersion) {
-          useNoticeStore
-            .getState()
-            .showNotice(
-              translateSettings('general.updateAvailable', { version: res.latestVersion }),
-              5000,
-              'info'
-            );
-        }
-      });
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -439,10 +426,21 @@ const MainApp: React.FC = () => {
     void loadVaultLocales(activeVault ?? null);
   }, [activeVault, settings.configFolderOverride, loadVaultLocales]);
 
+  useEffect(() => {
+    const onFocus = () => {
+      if (useSettingsStore.getState().isOpen) {
+        const currentVault = useVaultStore.getState().activeVault;
+        if (currentVault) void useLocaleStore.getState().loadVaultLocales(currentVault);
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, []);
+
   // Settings → General → "Learn how to add a new language to Urano." → open the locales folder
   const handleOpenLocalesFolder = useCallback(async () => {
     if (!activeVault) {
-      window.open('https://github.com/FranciscoArias10/Urano#languages', '_blank', 'noopener');
+      openExternalUrl('https://github.com/FranciscoArias10/Urano#languages');
       return;
     }
     const configDir = getConfigFolder(useSettingsStore.getState().settings);
@@ -538,6 +536,19 @@ const MainApp: React.FC = () => {
         useNoticeStore
           .getState()
           .showNotice(translateSettings('general.startupTime', { ms }), 5000, 'warning');
+      }
+      if (useSettingsStore.getState().settings.autoUpdate) {
+        void checkUranoUpdates().then((res) => {
+          if (res.status === 'update-available' && res.latestVersion) {
+            useNoticeStore
+              .getState()
+              .showNotice(
+                translateSettings('general.updateAvailable', { version: res.latestVersion }),
+                5000,
+                'info'
+              );
+          }
+        });
       }
     };
 
@@ -3254,7 +3265,10 @@ const MainApp: React.FC = () => {
       {/* Settings modal (Urano .modal.mod-settings) — Ctrl+, / ⚙ */}
       <SettingsModal
         commands={paletteCommands}
-        onOpenHelp={handleHelpClick}
+        onOpenHelp={() => {
+          handleHelpClick();
+          openExternalUrl('https://github.com/FranciscoArias10/Urano#readme');
+        }}
         onOpenSyncLogs={() => setShowLogs(true)}
         onOpenLocalesFolder={handleOpenLocalesFolder}
       />
