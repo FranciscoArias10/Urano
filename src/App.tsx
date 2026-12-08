@@ -16,7 +16,6 @@ import { GraphView } from './components/graph/GraphView';
 import { CanvasView } from './components/canvas/CanvasView';
 import { BaseView } from './components/base/BaseView';
 import { ImageView } from './components/image/ImageView';
-import { clearImageBlobUrlCache } from './editor/imageExtension';
 import { openExternalUrl } from './editor/liveMarkdown';
 import { isImagePath } from './services/storageAdapter';
 import {
@@ -52,6 +51,7 @@ import { UranoLogo } from './components/common/UranoLogo';
 import { WindowControls } from './components/layout/WindowControls';
 import { NoticeContainer, useNoticeStore } from './components/common/Notice';
 import { VaultManagerModal } from './components/vault/VaultManagerModal';
+import { VaultSwitcherPopover } from './components/vault/VaultSwitcherPopover';
 import { PagePreviewPopover } from './components/preview/PagePreviewPopover';
 import { ProgressBarScreen } from './components/common/ProgressBarScreen';
 import {
@@ -71,12 +71,9 @@ import {
   LayoutList,
   Folder,
   Bookmark,
-  Vault,
-  Check,
   SquarePen,
   Table,
   LayoutGrid,
-  FolderX,
 } from 'lucide-react';
 import { buildPaletteCommands } from './app/paletteCommands';
 import {
@@ -262,21 +259,6 @@ const MainApp: React.FC = () => {
     useState<NoteComposerModalRequest | null>(null);
   const [showFileRecoveryModal, setShowFileRecoveryModal] = useState(false);
   const [vaultSwitcherAnchor, setVaultSwitcherAnchor] = useState<{ top: number; left: number } | null>(null);
-  const vaultSwitcherPopoverRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!vaultSwitcherAnchor) return;
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (
-        vaultSwitcherPopoverRef.current &&
-        !vaultSwitcherPopoverRef.current.contains(e.target as Node)
-      ) {
-        setVaultSwitcherAnchor(null);
-      }
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, [vaultSwitcherAnchor]);
 
   // Sincronización inicial de idioma para el corrector nativo
   useEffect(() => {
@@ -1305,95 +1287,19 @@ const MainApp: React.FC = () => {
 
       {/* Floating popover for Vault Switcher (theme-aware) */}
       {vaultSwitcherAnchor && (
-        <div
-          ref={vaultSwitcherPopoverRef}
-          style={{
-            background: 'var(--background-primary)',
-            border: '1px solid var(--background-modifier-border)',
-            borderRadius: '8px',
-            padding: '4px',
-            minWidth: '190px',
-            boxShadow: '0 8px 24px var(--background-modifier-box-shadow)',
-            zIndex: 300,
-            position: 'fixed',
-            bottom: `${window.innerHeight - vaultSwitcherAnchor.top + 6}px`,
-            left: `${vaultSwitcherAnchor.left}px`,
+        <VaultSwitcherPopover
+          anchor={vaultSwitcherAnchor}
+          setAnchor={setVaultSwitcherAnchor}
+          activeVault={activeVault}
+          recentVaults={recentVaults}
+          setVault={setVault}
+          onManageVaults={() => setShowVaultManager(true)}
+          onVaultClosed={() => {
+            setTabs([]);
+            setActiveTabId('');
+            setNavHistory({});
           }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {recentVaults.map((vault) => {
-            const isActive = activeVault === vault.path;
-            return (
-              <button
-                key={vault.path}
-                type="button"
-                onClick={async () => {
-                  setVaultSwitcherAnchor(null);
-                  if (vault.path !== activeVault) {
-                    await setVault(vault.path);
-                  }
-                }}
-                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[5px] text-[13px] transition-colors cursor-pointer text-left ${
-                  isActive
-                    ? 'text-urano-text bg-[var(--interactive-normal)]'
-                    : 'text-urano-text hover:text-urano-text hover:bg-[var(--interactive-hover)]'
-                }`}
-              >
-                <span className="truncate max-w-[150px]" title={vault.path}>
-                  {vault.name}
-                </span>
-                {isActive && (
-                  <Check size={15} className="text-[#e06c1b] shrink-0 ml-2" />
-                )}
-              </button>
-            );
-          })}
-
-          <div style={{ borderTop: '1px solid var(--background-modifier-border)', margin: '4px 0' }} />
-
-          <button
-            type="button"
-            onClick={() => {
-              setVaultSwitcherAnchor(null);
-              setShowVaultManager(true);
-            }}
-            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[5px] text-[13px] text-urano-text hover:text-urano-text hover:bg-[var(--interactive-hover)] transition-colors cursor-pointer text-left"
-          >
-            <Vault size={16} className="text-urano-muted shrink-0" />
-            <span>{t('app.vaultMenu.manageVaults')}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={async () => {
-              setVaultSwitcherAnchor(null);
-              await useVaultStore.getState().closeActiveFile();
-              clearImageBlobUrlCache();
-              useVaultStore.setState({
-                activeVault: null,
-                vaultName: null,
-                fileTree: [],
-                files: [],
-                bookmarks: [],
-                activeFile: null,
-                activeFileName: null,
-                fileContent: '',
-                isDirty: false,
-                notesContentMap: {},
-                pendingRenamePrompt: null,
-                embeddedBacklinksOverrides: {},
-              });
-              setTabs([]);
-              setActiveTabId('');
-              setNavHistory({});
-              localStorage.removeItem('urano_last_vault');
-            }}
-            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[5px] text-[13px] text-urano-muted hover:text-urano-text hover:bg-[var(--interactive-hover)] transition-colors cursor-pointer text-left"
-          >
-            <FolderX size={16} className="text-urano-muted shrink-0" />
-            <span>{t('app.vaultMenu.closeVault')}</span>
-          </button>
-        </div>
+        />
       )}
 
       {/* Vault Manager Modal (Urano Starter 1:1) */}
