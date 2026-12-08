@@ -59,7 +59,6 @@
       "hotkeys": "Atajos de teclado",
       "keychain": "Llavero",
       "corePlugins": "Complementos principales",
-      "communityPlugins": "Complementos comunitarios",
       "backlinks": "Enlaces entrantes",
       "bases": "Bases",
       "globalSearch": "Búsqueda",
@@ -120,10 +119,9 @@
       "open": "Abrir",
       "account": "Cuenta",
       "yourAccount": "Tu cuenta",
-      "yourAccountDescNoLogin": "No has iniciado sesión. Solo necesitas una cuenta para Urano Sync, Urano Publish y versiones de acceso anticipado.",
+      "yourAccountDescNoLogin": "No has iniciado sesión. Inicia sesión con Google para sincronizar tus bóvedas con Google Drive.",
       "yourAccountDesc": "Has iniciado sesión como {{name}} ({{email}}).",
       "logIn": "Iniciar sesión",
-      "signUp": "Registrarse",
       "logOut": "Cerrar sesión",
       "manage": "Gestionar",
       "license": "Licencia",
@@ -513,11 +511,6 @@
       "webviewer": {
         "desc": "Abra enlaces externos dentro de una pestaña integrada en Urano."
       }
-    },
-    "community": {
-      "restrictedMode": "Modo restringido",
-      "restrictedModeDesc": "Activa el modo restringido para usar la aplicación sin plugins de la comunidad.",
-      "notAvailable": "Los plugins de la comunidad aún no están disponibles en Urano."
     },
     "backlinks": {
       "showInDocument": "Enlaces entrantes en el documento",

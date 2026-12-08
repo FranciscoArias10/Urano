@@ -8,7 +8,6 @@ import {
   Command,
   KeyRound,
   ToyBrick,
-  Puzzle,
   LayoutGrid,
   Terminal,
   Calendar,
@@ -730,7 +729,7 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
             id: 'your-account',
             name: t('general.yourAccount'),
             desc: accountDesc,
-            aliases: ['google', 'drive', 'login'],
+            aliases: ['google', 'drive', 'login', 'sync', 'sincronizar'],
             control: sync.isAuthenticated ? (
               <>
                 <SettingButton onClick={() => sync.setShowConfigModal(true)}>{t('general.manage')}</SettingButton>
@@ -749,11 +748,6 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
                   }}
                 >
                   {t('general.logIn')}
-                </SettingButton>
-                <SettingButton
-                  onClick={() => openExternalUrl('https://accounts.google.com/signup')}
-                >
-                  {t('general.signUp')}
                 </SettingButton>
               </>
             ),
@@ -2187,34 +2181,6 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
     ],
   };
 
-  /* ---------------- Community plugins ---------------- */
-  const communityPlugins: SettingTabDef = {
-    id: 'community-plugins',
-    name: t('tab.communityPlugins'),
-    icon: <Puzzle size={ICON} />,
-    section: 'options',
-    groups: [
-      {
-        id: 'community-restricted',
-        items: [
-          {
-            id: 'restricted-mode',
-            name: t('community.restrictedMode'),
-            desc: (
-              <>
-                {t('community.restrictedModeDesc')}
-                <br />
-                {t('community.notAvailable')}
-              </>
-            ),
-            descText: `${t('community.restrictedModeDesc')} ${t('community.notAvailable')}`,
-            control: <Toggle value={settings.communityRestrictedMode} onChange={set('communityRestrictedMode')} ariaLabel={t('community.restrictedMode')} />,
-          },
-        ],
-      },
-    ],
-  };
-
   /* ---------------- Core plugin tabs ---------------- */
   const pluginTab = (id: CorePluginId, groups: SettingGroupDef[]): SettingTabDef => ({
     id: CORE_PLUGIN_META[id].tabId ?? id,
@@ -2880,7 +2846,6 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
     hotkeys,
     keychain,
     corePlugins,
-    communityPlugins,
     canvas,
     noteComposer,
     backlinks,

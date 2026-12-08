@@ -221,7 +221,6 @@ export interface UranoSettings {
   templatesFolder: string;
   templatesDateFormat: string;
   templatesTimeFormat: string;
-  communityRestrictedMode: boolean;
   hotkeys: Record<string, string[]>;
 }
 
@@ -361,7 +360,6 @@ export const DEFAULT_SETTINGS: UranoSettings = {
   templatesFolder: '',
   templatesDateFormat: 'YYYY-MM-DD',
   templatesTimeFormat: 'HH:mm',
-  communityRestrictedMode: true,
   hotkeys: {},
 };
 
