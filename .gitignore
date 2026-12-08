@@ -28,3 +28,10 @@ Thumbs.db
 # Urano Vault internal DB & config
 .urano/
 sample-vault/.urano/
+
+# Personal working files and local AI-tool config (kept on disk, not in the repo)
+CONTEXTO_CONVERSACION.md
+opencode.json
+.mcp.json
+.agents/
+.claude/
