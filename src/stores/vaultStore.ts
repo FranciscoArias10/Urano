@@ -1861,13 +1861,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   deleteItem: async (path: string) => {
     const { activeVault, activeFile, refreshTree, notesContentMap, fileTree } = get();
     const settings = useSettingsStore.getState().settings;
-    const trashOption =
-      settings.trashOption ||
-      (settings.deletedFilesDestination === 'trash'
-        ? 'local'
-        : settings.deletedFilesDestination === 'permanent'
-        ? 'none'
-        : 'system');
+    const trashOption = settings.trashOption || 'system';
     const deleteAttachmentsMode = settings.deleteAttachmentsWithFile || 'never';
 
     const removeSinglePath = async (targetPath: string) => {

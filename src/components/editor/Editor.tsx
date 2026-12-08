@@ -168,15 +168,15 @@ export const Editor: React.FC<EditorProps> = ({
   const foldIndent = useSettingsStore((st) => st.settings.foldIndent);
   const readableLineLength = useSettingsStore((st) => st.settings.readableLineLength);
   const showIndentationGuides = useSettingsStore(
-    (st) => st.settings.showIndentationGuides ?? st.settings.indentGuides
+    (st) => st.settings.showIndentationGuides
   );
   const rightToLeft = useSettingsStore((st) => st.settings.rightToLeft);
   const tabSize = useSettingsStore((st) => st.settings.tabSize);
   const indentUsingTabs = useSettingsStore(
-    (st) => st.settings.indentUsingTabs ?? st.settings.useTabs
+    (st) => st.settings.indentUsingTabs
   );
   const smartIndentLists = useSettingsStore(
-    (st) => st.settings.smartIndentLists ?? st.settings.smartIndent
+    (st) => st.settings.smartIndentLists
   );
   const spellcheck = useSettingsStore((st) => st.settings.spellcheck);
   const language = useSettingsStore((st) => st.settings.language);

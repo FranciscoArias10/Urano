@@ -15,7 +15,6 @@ export type AttachmentLocation = 'root' | 'folder' | 'current' | 'subfolder';
 export type NewLinkFormat = 'shortest' | 'relative' | 'absolute';
 export type DeleteAttachmentsWithFile = 'ask' | 'always' | 'never';
 export type TrashOption = 'system' | 'local' | 'none';
-export type DeletedFilesDestination = 'system' | 'trash' | 'permanent';
 export type StorageBackend = 'local' | 'gdrive';
 export type CanvasNewFileLocation = 'root' | 'current' | 'folder';
 export type CanvasWheelBehavior = 'pan' | 'zoom';
@@ -152,13 +151,10 @@ export interface UranoSettings {
   foldHeading: boolean;
   foldIndent: boolean;
   showLineNumbers: boolean;
-  indentGuides: boolean;
   showIndentationGuides: boolean;
   rightToLeft: boolean;
-  useTabs: boolean;
   indentUsingTabs: boolean;
   tabSize: number;
-  smartIndent: boolean;
   smartIndentLists: boolean;
   autoPairBrackets: boolean;
   autoPairMarkdown: boolean;
@@ -177,11 +173,9 @@ export interface UranoSettings {
   alwaysUpdateLinks: boolean;
   useWikilinks: boolean;
   detectAllFileExtensions: boolean;
-  detectAllFileTypes: boolean;
   confirmFileDeletion: boolean;
   deleteAttachmentsWithFile: DeleteAttachmentsWithFile;
   trashOption: TrashOption;
-  deletedFilesDestination: DeletedFilesDestination;
   userIgnoreFilters: string[];
   configFolderOverride: string;
   allowUriCallbacks: boolean;
@@ -194,7 +188,6 @@ export interface UranoSettings {
 
   // Core plugin options
   backlinkInDocument: boolean;
-  backlinksInDocument: boolean;
   canvasNewFileLocation: CanvasNewFileLocation;
   canvasDefaultFolder: string;
   canvasWheelBehavior: CanvasWheelBehavior;
@@ -208,8 +201,6 @@ export interface UranoSettings {
   dailyNotesFolder: string;
   dailyNotesTemplatePath: string;
   dailyNotesOpenOnStartup: boolean;
-  fileRecoveryIntervalMinutes: number;
-  fileRecoveryHistoryDays: number;
   fileRecoveryInterval: number;
   fileRecoveryHistoryLength: number;
   noteComposerAfterExtract: NoteComposerAfterExtract;
@@ -268,13 +259,10 @@ export const DEFAULT_SETTINGS: UranoSettings = {
   foldHeading: true,
   foldIndent: true,
   showLineNumbers: false,
-  indentGuides: true,
   showIndentationGuides: true,
   rightToLeft: false,
-  useTabs: true,
   indentUsingTabs: true,
   tabSize: 4,
-  smartIndent: true,
   smartIndentLists: true,
   autoPairBrackets: true,
   autoPairMarkdown: true,
@@ -292,11 +280,9 @@ export const DEFAULT_SETTINGS: UranoSettings = {
   alwaysUpdateLinks: true,
   useWikilinks: true,
   detectAllFileExtensions: false,
-  detectAllFileTypes: false,
   confirmFileDeletion: true,
   deleteAttachmentsWithFile: 'never',
   trashOption: 'system',
-  deletedFilesDestination: 'system',
   userIgnoreFilters: [],
   configFolderOverride: '',
   allowUriCallbacks: false,
@@ -333,7 +319,6 @@ export const DEFAULT_SETTINGS: UranoSettings = {
   },
 
   backlinkInDocument: false,
-  backlinksInDocument: false,
   canvasNewFileLocation: 'root',
   canvasDefaultFolder: '',
   canvasWheelBehavior: 'zoom',
@@ -347,8 +332,6 @@ export const DEFAULT_SETTINGS: UranoSettings = {
   dailyNotesFolder: '',
   dailyNotesTemplatePath: '',
   dailyNotesOpenOnStartup: false,
-  fileRecoveryIntervalMinutes: 5,
-  fileRecoveryHistoryDays: 7,
   fileRecoveryInterval: 5,
   fileRecoveryHistoryLength: 7,
   noteComposerAfterExtract: 'link',
@@ -406,7 +389,13 @@ function normalizePagePreviewConfig(raw: unknown): PagePreviewConfig {
 }
 
 /** Merges a partial/unknown object into the defaults, dropping unknown keys and bad types. */
-function mergeSettings(raw: unknown): UranoSettings {
+/**
+ * Normalizes stored settings. Older versions saved some options under two names
+ * (`useTabs`, `smartIndent`, `indentGuides`, `backlinksInDocument`, `detectAllFileTypes`,
+ * `deletedFilesDestination`, `fileRecoveryIntervalMinutes`, `fileRecoveryHistoryDays`);
+ * those are read once here as fallbacks and never written back.
+ */
+export function mergeSettings(raw: unknown): UranoSettings {
   const out: UranoSettings = {
     ...DEFAULT_SETTINGS,
     corePlugins: { ...DEFAULT_SETTINGS.corePlugins },
@@ -483,9 +472,7 @@ function mergeSettings(raw: unknown): UranoSettings {
   }
 
   out.useWikilinks = src.useWikilinks !== undefined ? Boolean(src.useWikilinks) : true;
-  out.detectAllFileTypes = Boolean(src?.detectAllFileTypes);
   out.confirmFileDeletion = src.confirmFileDeletion !== undefined ? Boolean(src.confirmFileDeletion) : true;
-  if (!['system', 'trash', 'permanent'].includes(out.deletedFilesDestination)) out.deletedFilesDestination = 'system';
   out.userIgnoreFilters = Array.isArray(src?.userIgnoreFilters) ? src.userIgnoreFilters.filter((x): x is string => typeof x === 'string') : [];
   if (!['local', 'gdrive'].includes(out.storageBackend)) out.storageBackend = 'local';
   if (!/^#[0-9a-fA-F]{6}$/.test(out.accentColor)) out.accentColor = URANO_ACCENT;
@@ -554,17 +541,14 @@ function mergeSettings(raw: unknown): UranoSettings {
 
   const rawGuides = src?.showIndentationGuides ?? src?.indentGuides;
   out.showIndentationGuides = rawGuides !== undefined ? Boolean(rawGuides) : true;
-  out.indentGuides = out.showIndentationGuides;
 
   out.rightToLeft = Boolean(src?.rightToLeft);
 
   const rawTabs = src?.indentUsingTabs ?? src?.useTabs;
   out.indentUsingTabs = rawTabs !== undefined ? Boolean(rawTabs) : true;
-  out.useTabs = out.indentUsingTabs;
 
   const rawSmartIndent = src?.smartIndentLists ?? src?.smartIndent;
   out.smartIndentLists = rawSmartIndent !== undefined ? Boolean(rawSmartIndent) : true;
-  out.smartIndent = out.smartIndentLists;
   out.autoPairBrackets = src?.autoPairBrackets !== undefined ? Boolean(src.autoPairBrackets) : true;
   out.autoPairMarkdown = src?.autoPairMarkdown !== undefined ? Boolean(src.autoPairMarkdown) : true;
   out.autoConvertHtml = src?.autoConvertHtml !== undefined ? Boolean(src.autoConvertHtml) : true;
@@ -572,11 +556,9 @@ function mergeSettings(raw: unknown): UranoSettings {
 
   const detectAll = src?.detectAllFileExtensions ?? src?.detectAllFileTypes ?? false;
   out.detectAllFileExtensions = Boolean(detectAll);
-  out.detectAllFileTypes = Boolean(detectAll);
 
   const rawTrash = String(src?.trashOption ?? (src?.deletedFilesDestination === 'trash' ? 'local' : src?.deletedFilesDestination === 'permanent' ? 'none' : 'system'));
   out.trashOption = (['system', 'local', 'none'].includes(rawTrash) ? rawTrash : 'system') as TrashOption;
-  out.deletedFilesDestination = out.trashOption === 'local' ? 'trash' : out.trashOption === 'none' ? 'permanent' : 'system';
 
   const rawAtt = String(src?.deleteAttachmentsWithFile ?? '');
   out.deleteAttachmentsWithFile = (['ask', 'always', 'never'].includes(rawAtt) ? rawAtt : 'never') as DeleteAttachmentsWithFile;
@@ -621,7 +603,6 @@ function mergeSettings(raw: unknown): UranoSettings {
 
   const rawBacklinkInDoc = src?.backlinkInDocument ?? src?.backlinksInDocument;
   out.backlinkInDocument = rawBacklinkInDoc !== undefined ? Boolean(rawBacklinkInDoc) : DEFAULT_SETTINGS.backlinkInDocument;
-  out.backlinksInDocument = out.backlinkInDocument;
 
   out.dailyNotesFormat =
     typeof src?.dailyNotesFormat === 'string'
@@ -648,14 +629,12 @@ function mergeSettings(raw: unknown): UranoSettings {
     typeof rawRecoveryInterval === 'number' && Number.isFinite(rawRecoveryInterval)
       ? Math.min(1440, Math.max(1, Math.round(rawRecoveryInterval)))
       : DEFAULT_SETTINGS.fileRecoveryInterval;
-  out.fileRecoveryIntervalMinutes = out.fileRecoveryInterval;
 
   const rawRecoveryHistory = src?.fileRecoveryHistoryLength ?? src?.fileRecoveryHistoryDays;
   out.fileRecoveryHistoryLength =
     typeof rawRecoveryHistory === 'number' && Number.isFinite(rawRecoveryHistory)
       ? Math.min(3650, Math.max(1, Math.round(rawRecoveryHistory)))
       : DEFAULT_SETTINGS.fileRecoveryHistoryLength;
-  out.fileRecoveryHistoryDays = out.fileRecoveryHistoryLength;
 
   out.quickSwitcherShowExistingOnly =
     src?.quickSwitcherShowExistingOnly !== undefined
@@ -985,39 +964,8 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
 
   setSetting: (key, value) => {
     const next = { ...get().settings, [key]: value };
-    if (key === 'detectAllFileExtensions') {
-      next.detectAllFileTypes = Boolean(value);
-      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('urano:refresh-tree'));
-    }
-    if (key === 'detectAllFileTypes') {
-      next.detectAllFileExtensions = Boolean(value);
-      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('urano:refresh-tree'));
-    }
-    if (key === 'trashOption') {
-      next.deletedFilesDestination = value === 'local' ? 'trash' : value === 'none' ? 'permanent' : 'system';
-    }
-    if (key === 'deletedFilesDestination') {
-      next.trashOption = value === 'trash' ? 'local' : value === 'permanent' ? 'none' : 'system';
-    }
-    if (key === 'showIndentationGuides') {
-      next.indentGuides = Boolean(value);
-    } else if (key === 'indentGuides') {
-      next.showIndentationGuides = Boolean(value);
-    }
-    if (key === 'smartIndentLists') {
-      next.smartIndent = Boolean(value);
-    } else if (key === 'smartIndent') {
-      next.smartIndentLists = Boolean(value);
-    }
-    if (key === 'indentUsingTabs') {
-      next.useTabs = Boolean(value);
-    } else if (key === 'useTabs') {
-      next.indentUsingTabs = Boolean(value);
-    }
-    if (key === 'backlinkInDocument') {
-      next.backlinksInDocument = Boolean(value);
-    } else if (key === 'backlinksInDocument') {
-      next.backlinkInDocument = Boolean(value);
+    if (key === 'detectAllFileExtensions' && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('urano:refresh-tree'));
     }
     if (key === 'tabSize') {
       next.tabSize = Math.min(8, Math.max(2, Math.round(Number(value) || 4)));
@@ -1025,15 +973,12 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
         document.documentElement.style.setProperty('--editor-tab-size', String(next.tabSize));
       }
     }
-    if (key === 'fileRecoveryInterval' || key === 'fileRecoveryIntervalMinutes') {
-      const clamped = Math.min(1440, Math.max(1, Math.round(Number(value) || 5)));
-      next.fileRecoveryInterval = clamped;
-      next.fileRecoveryIntervalMinutes = clamped;
+    if (key === 'fileRecoveryInterval') {
+      next.fileRecoveryInterval = Math.min(1440, Math.max(1, Math.round(Number(value) || 5)));
     }
-    if (key === 'fileRecoveryHistoryLength' || key === 'fileRecoveryHistoryDays') {
+    if (key === 'fileRecoveryHistoryLength') {
       const clamped = Math.min(3650, Math.max(1, Math.round(Number(value) || 7)));
       next.fileRecoveryHistoryLength = clamped;
-      next.fileRecoveryHistoryDays = clamped;
       const pruned = pruneExpiredSnapshots(get().fileSnapshots, clamped);
       if (pruned.length !== get().fileSnapshots.length) {
         writeLocalSnapshots(pruned);
@@ -1274,7 +1219,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       (typeof localStorage !== 'undefined' ? localStorage.getItem('urano_last_vault') : null);
     if (effectiveVault && !isSnapshotInVault(cleanPath, effectiveVault)) return;
 
-    const historyDays = settings.fileRecoveryHistoryLength || settings.fileRecoveryHistoryDays || 7;
+    const historyDays = settings.fileRecoveryHistoryLength || 7;
     const pruned = pruneExpiredSnapshots(fileSnapshots, historyDays).filter((s) =>
       isSnapshotInVault(s.path, effectiveVault)
     );
@@ -1289,7 +1234,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     }
 
     const now = Date.now();
-    const intervalMinutes = settings.fileRecoveryInterval || settings.fileRecoveryIntervalMinutes || 5;
+    const intervalMinutes = settings.fileRecoveryInterval || 5;
     const intervalMs = Math.max(1, intervalMinutes) * 60 * 1000;
 
     if (latest) {
@@ -1382,8 +1327,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     // Load and merge persisted file recovery snapshots scoped strictly to this vault
     const effectiveConfigDir = getConfigFolder(loadedSettings);
     const recoveryFilePath = `${vaultPath.replace(/[\\/]+$/, '')}/${effectiveConfigDir}/file-recovery.json`;
-    const historyDays =
-      loadedSettings.fileRecoveryHistoryLength || loadedSettings.fileRecoveryHistoryDays || 7;
+    const historyDays = loadedSettings.fileRecoveryHistoryLength || 7;
     const localSnaps = readLocalSnapshots(historyDays, vaultPath);
     try {
       const recoveryRaw = await invoke<string>('read_file', { filePath: recoveryFilePath });
