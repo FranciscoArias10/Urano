@@ -116,9 +116,7 @@ import {
   createNoopShortcutHandlers,
   type ShortcutHandlers,
 } from './app/useGlobalShortcuts';
-
-/** Background pull interval for Google Drive changes made on other devices. */
-const BACKGROUND_SYNC_INTERVAL_MS = 5 * 60 * 1000;
+import { useDriveAutoSync, useFileRecoveryTicker } from './app/useBackgroundTasks';
 
 const isSettingsWindow =
   typeof window !== 'undefined' &&
@@ -249,10 +247,7 @@ const MainApp: React.FC = () => {
     closeActiveFile,
   } = useVaultStore();
 
-  const { checkAuthStatus, triggerSync, isSyncing, notifyVaultChanged } = useSyncStore();
-  const syncAuthenticated = useSyncStore((s) => s.isAuthenticated);
-  const autoSyncEnabled = useSyncStore((s) => s.autoSyncEnabled);
-  const syncOnline = useSyncStore((s) => s.isOnline);
+  const { checkAuthStatus, triggerSync, isSyncing } = useSyncStore();
   const { showNotice } = useNoticeStore();
   const t = useT();
 
@@ -575,21 +570,8 @@ const MainApp: React.FC = () => {
     };
   }, []);
 
-  // Google Drive auto-sync: as soon as the session, the open vault and the connection are all
-  // ready (sign-in, restored session at startup, vault switch, back online) the vault is pushed
-  // to `Urano Vaults/<vaultName>` immediately, then a periodic background pull brings in edits
-  // made on other devices (Drive has no push channel). Local edits are pushed by `vaultStore`
-  // → `notifyVaultChanged` (3 s debounce).
-  useEffect(() => {
-    if (!corePlugins.sync || !syncAuthenticated || !autoSyncEnabled || !syncOnline || !activeVault) return;
-    void triggerSync(activeVault, vaultName ?? undefined);
-    const interval = setInterval(
-      () => notifyVaultChanged(activeVault, vaultName ?? undefined),
-      BACKGROUND_SYNC_INTERVAL_MS
-    );
-    return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [corePlugins.sync, syncAuthenticated, autoSyncEnabled, syncOnline, activeVault]);
+  // Google Drive auto-sync: push the vault when ready, then pull periodically
+  useDriveAutoSync(corePlugins, activeVault, vaultName);
 
   // Keep tabs and navigation history pointing at the new path when a file is renamed
   // (sidebar inline rename, editor title rename, or folder rename). Runs before the store
@@ -971,16 +953,7 @@ const MainApp: React.FC = () => {
   }, [activeVault, settings.detectAllFileExtensions, settings.configFolderOverride, refreshTree]);
 
   // Periodic File Recovery snapshot ticker (recordSnapshot enforces fileRecoveryInterval internally)
-  useEffect(() => {
-    if (!activeVault || !corePlugins['file-recovery']) return;
-    const timer = window.setInterval(() => {
-      const { activeFile: curFile, fileContent: curContent } = useVaultStore.getState();
-      if (curFile && !isImagePath(curFile)) {
-        useSettingsStore.getState().recordSnapshot(curFile, curContent);
-      }
-    }, 30_000);
-    return () => window.clearInterval(timer);
-  }, [activeVault, corePlugins]);
+  useFileRecoveryTicker(corePlugins, activeVault);
 
   // Registers a file in the history of a leaf (Urano leaf history)
   const recordVisit = useCallback((tabId: string, filePath: string) => {
