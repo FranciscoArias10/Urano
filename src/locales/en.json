@@ -59,7 +59,6 @@
       "hotkeys": "Hotkeys",
       "keychain": "Keychain",
       "corePlugins": "Core plugins",
-      "communityPlugins": "Community plugins",
       "backlinks": "Backlinks",
       "bases": "Bases",
       "globalSearch": "Search",
@@ -120,10 +119,9 @@
       "open": "Open",
       "account": "Account",
       "yourAccount": "Your account",
-      "yourAccountDescNoLogin": "You're not logged in right now. An account is only needed for Urano Sync, Urano Publish, and early access versions.",
+      "yourAccountDescNoLogin": "You're not signed in. Sign in with Google to sync your vaults with Google Drive.",
       "yourAccountDesc": "You're currently signed in as {{name}} ({{email}}).",
       "logIn": "Log in",
-      "signUp": "Sign up",
       "logOut": "Log out",
       "manage": "Manage",
       "license": "License",
@@ -513,11 +511,6 @@
       "webviewer": {
         "desc": "Open external links inside an integrated tab in Urano."
       }
-    },
-    "community": {
-      "restrictedMode": "Restricted mode",
-      "restrictedModeDesc": "Turn on Restricted mode to use the app without community plugins.",
-      "notAvailable": "Community plugins are not available in Urano yet."
     },
     "backlinks": {
       "showInDocument": "Backlink in document",
