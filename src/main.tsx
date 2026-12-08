@@ -17,7 +17,7 @@ if (!(window as any).__TAURI_INTERNALS__) {
   (window as any).__TAURI_INTERNALS__ = {
     invoke: async (cmd: string, args: any) => {
       console.log('[Mock Tauri]', cmd, args);
-      if (cmd === 'is_authenticated') return false;
+      if (cmd === 'google_check_auth') return null;
       if (cmd === 'list_custom_locales') return [];
       if (cmd === 'get_custom_locales_dir') return `${args?.vaultPath}/.urano/locales`;
       if (cmd === 'open_path' || cmd === 'set_canvas_pinch_capture') return null;

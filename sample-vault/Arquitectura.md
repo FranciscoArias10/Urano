@@ -6,6 +6,6 @@ Urano fue diseñado desde cero para máxima eficiencia y bajo consumo de recurso
 - **Frontend:** React + TypeScript + Tailwind CSS
 - **Motor de Edición:** CodeMirror 6 con extensiones modulares para Markdown y Wikilinks
 - **Grafo:** HTML5 Canvas de alto rendimiento con `force-graph`
-- **Base de Datos de Sincronización:** SQLite embebido en `.urano/sync.db`
+- **Manifiesto de Sincronización:** JSON en `.urano/drive_sync_manifest.json`
 
 Regresar a la [[Bienvenida]].

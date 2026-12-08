@@ -1,20 +1,15 @@
 pub mod commands;
 pub mod services;
 pub mod spellcheck;
-pub mod storage;
 
 pub use services::vault::validate_vault_path;
 
-use services::oauth::OAuthService;
-use std::sync::Arc;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // `.env` (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET) before anything reads the environment.
     commands::drive_sync::load_dotenv();
     commands::window::apply_saved_hardware_acceleration();
-
-    let oauth_service = Arc::new(OAuthService::new());
 
     tauri::Builder::default()
         .manage(commands::window::MainWindowBoundsState::default())
@@ -88,7 +83,6 @@ pub fn run() {
             }
             Ok(())
         })
-        .manage(oauth_service)
         .invoke_handler(tauri::generate_handler![
             commands::vault::get_vault_welcome_status,
             commands::vault::mark_vault_welcome_created,
@@ -107,11 +101,6 @@ pub fn run() {
             commands::vault::rename_item,
             commands::vault::rename_file,
             commands::vault::get_vault_notes_content,
-            commands::auth::is_authenticated,
-            commands::auth::start_oauth_login,
-            commands::auth::get_google_user,
-            commands::auth::logout_google,
-            commands::sync::sync_vault,
             commands::drive_sync::google_oauth_login,
             commands::drive_sync::google_check_auth,
             commands::drive_sync::google_logout,
