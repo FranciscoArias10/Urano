@@ -21,7 +21,7 @@ import { FileTree } from './components/vault/FileTree';
 import { Editor, getActiveEditorView } from './components/editor/Editor';
 import { EditorErrorBoundary } from './components/editor/EditorErrorBoundary';
 import { GraphView } from './components/graph/GraphView';
-import { CanvasView, flushActiveCanvasIfNeeded } from './components/canvas/CanvasView';
+import { CanvasView } from './components/canvas/CanvasView';
 import { BaseView } from './components/base/BaseView';
 import { ImageView } from './components/image/ImageView';
 import { clearImageBlobUrlCache } from './editor/imageExtension';
@@ -67,13 +67,11 @@ import { SyncLogsModal } from './components/sync/SyncLogsModal';
 import { SettingsModal } from './components/settings/SettingsModal';
 import { SettingsWindow } from './components/settings/SettingsWindow';
 import { checkUranoUpdates } from './components/settings/settingsTabs';
-import { MAIN_RELAUNCH_EVENT } from './services/relaunchService';
 import {
   getConfigFolder,
   translate as translateSettings,
   useSettingsStore,
   URANO_ACCENT,
-  flushSettingsVaultWrite,
 } from './stores/settingsStore';
 import { applyBaseTheme, themeService } from './services/themeService';
 import { useLocaleStore, useT } from './stores/localeStore';
@@ -118,6 +116,7 @@ import {
 } from './app/useGlobalShortcuts';
 import { useDriveAutoSync, useFileRecoveryTicker } from './app/useBackgroundTasks';
 import { useTabPersistence } from './app/useTabPersistence';
+import { useMainWindowLifecycle } from './app/useMainWindowLifecycle';
 
 const isSettingsWindow =
   typeof window !== 'undefined' &&
@@ -647,99 +646,8 @@ const MainApp: React.FC = () => {
       window.removeEventListener(VAULT_ITEM_DELETED_EVENT, onItemDeleted);
     };
   }, [t, selectFile, closeActiveFile]);
-
   // Flush pending dirty edits before closing or unloading the main window
-  useEffect(() => {
-    const handleBeforeUnload = () => {
-      void flushActiveCanvasIfNeeded();
-      const { isDirty, activeFile, saveCurrentFile } = useVaultStore.getState();
-      if (isDirty && activeFile) {
-        void saveCurrentFile();
-      }
-    };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-
-    let disposed = false;
-    let unlistenClose: (() => void) | undefined;
-    let unlistenRequestClose: (() => void) | undefined;
-    let unlistenRequestRelaunch: (() => void) | undefined;
-    let isClosingAfterSave = false;
-
-    const flushAndExitMain = async (exitCommand: 'close_main_and_exit' | 'relaunch_app' = 'close_main_and_exit') => {
-      if (isClosingAfterSave) return;
-      isClosingAfterSave = true;
-      await flushActiveCanvasIfNeeded();
-      const activeView = getActiveEditorView();
-      if (activeView) {
-        const liveDoc = activeView.state.doc.toString();
-        if (liveDoc !== useVaultStore.getState().fileContent) {
-          useVaultStore.getState().updateContent(liveDoc);
-        }
-      }
-      const { isDirty, activeFile, saveCurrentFile } = useVaultStore.getState();
-      if (isDirty && activeFile) {
-        await saveCurrentFile();
-      }
-      await flushSettingsVaultWrite();
-      await invoke(exitCommand).catch(() => {
-        isClosingAfterSave = false;
-      });
-    };
-
-    import('@tauri-apps/api/event')
-      .then(({ listen }) =>
-        listen('urano:request-main-close', () => {
-          void flushAndExitMain();
-        })
-      )
-      .then((fn) => {
-        if (disposed) fn();
-        else unlistenRequestClose = fn;
-      })
-      .catch(() => {});
-
-    import('@tauri-apps/api/event')
-      .then(({ listen }) =>
-        listen(MAIN_RELAUNCH_EVENT, () => {
-          void flushAndExitMain('relaunch_app');
-        })
-      )
-      .then((fn) => {
-        if (disposed) fn();
-        else unlistenRequestRelaunch = fn;
-      })
-      .catch(() => {});
-
-    import('@tauri-apps/api/window')
-      .then(({ getCurrentWindow }) => {
-        if (disposed) return;
-        const win = getCurrentWindow();
-        if (win.label !== 'main') return;
-        win
-          .onCloseRequested(async (event) => {
-            if (isClosingAfterSave) return;
-            event.preventDefault();
-            await flushAndExitMain();
-          })
-          .then((fn) => {
-            if (disposed) {
-              fn();
-            } else {
-              unlistenClose = fn;
-            }
-          })
-          .catch(() => {});
-      })
-      .catch(() => {});
-
-    return () => {
-      disposed = true;
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-      if (unlistenClose) unlistenClose();
-      if (unlistenRequestClose) unlistenRequestClose();
-      if (unlistenRequestRelaunch) unlistenRequestRelaunch();
-    };
-  }, []);
+  useMainWindowLifecycle();
 
   // Restore tabs from localStorage when vault is loaded, and save them per vault
   useTabPersistence({
