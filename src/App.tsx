@@ -49,6 +49,7 @@ import {
 import { useLocaleStore, useT } from './stores/localeStore';
 import { UranoLogo } from './components/common/UranoLogo';
 import { WindowControls } from './components/layout/WindowControls';
+import { Ribbon } from './components/layout/Ribbon';
 import { NoticeContainer, useNoticeStore } from './components/common/Notice';
 import { VaultManagerModal } from './components/vault/VaultManagerModal';
 import { VaultSwitcherPopover } from './components/vault/VaultSwitcherPopover';
@@ -56,19 +57,10 @@ import { PagePreviewPopover } from './components/preview/PagePreviewPopover';
 import { ProgressBarScreen } from './components/common/ProgressBarScreen';
 import {
   Search,
-  GitFork,
   Settings,
   PanelLeftClose,
-  PanelLeft,
-  RefreshCw,
   ChevronDown,
   HelpCircle,
-  FileSearch,
-  Grid2X2,
-  Calendar,
-  Copy,
-  Terminal,
-  LayoutList,
   Folder,
   Bookmark,
   SquarePen,
@@ -727,97 +719,6 @@ const MainApp: React.FC = () => {
   };
   paletteCommandsRef.current = paletteCommands;
 
-  const renderRibbonAction = (itemId: string) => {
-    switch (itemId) {
-      case 'switcher':
-        return corePlugins.switcher ? (
-          <Tooltip key="switcher" content={t('app.ribbon.openQuickSwitcher')} shortcut="Ctrl+O" position="right">
-            <button
-              onClick={() => {
-                setPaletteMode('files');
-                setPaletteOpen(true);
-              }}
-              className="side-dock-ribbon-action"
-            >
-              <FileSearch size={18} />
-            </button>
-          </Tooltip>
-        ) : null;
-      case 'graph':
-        return corePlugins.graph ? (
-          <Tooltip key="graph" content={t('app.ribbon.openGraphView')} shortcut="Ctrl+G" position="right">
-            <button
-              onClick={handleOpenGraphTab}
-              className={`side-dock-ribbon-action ${activeTabId === 'workspace-graph-view' ? 'is-active' : ''}`}
-            >
-              <GitFork size={18} />
-            </button>
-          </Tooltip>
-        ) : null;
-      case 'canvas':
-        return corePlugins.canvas ? (
-          <Tooltip key="canvas" content={t('app.ribbon.createNewCanvas')} position="right">
-            <button onClick={handleCreateCanvas} className="side-dock-ribbon-action">
-              <Grid2X2 size={18} />
-            </button>
-          </Tooltip>
-        ) : null;
-      case 'daily-notes':
-        return corePlugins['daily-notes'] ? (
-          <Tooltip key="daily-notes" content={t('app.ribbon.openDailyNote')} position="right">
-            <button onClick={handleOpenDailyNote} className="side-dock-ribbon-action">
-              <Calendar size={18} />
-            </button>
-          </Tooltip>
-        ) : null;
-      case 'templates':
-        return corePlugins.templates ? (
-          <Tooltip key="templates" content={t('app.ribbon.insertTemplate')} position="right">
-            <button onClick={handleOpenTemplateModal} className="side-dock-ribbon-action">
-              <Copy size={18} />
-            </button>
-          </Tooltip>
-        ) : null;
-      case 'command-palette':
-        return corePlugins['command-palette'] ? (
-          <Tooltip key="command-palette" content={t('app.ribbon.openCommandPalette')} shortcut="Ctrl+P" position="right">
-            <button
-              onClick={() => {
-                setPaletteMode('commands');
-                setPaletteOpen(true);
-              }}
-              className="side-dock-ribbon-action"
-            >
-              <Terminal size={18} />
-            </button>
-          </Tooltip>
-        ) : null;
-      case 'bases':
-        return corePlugins.bases ? (
-          <Tooltip key="bases" content={t('app.ribbon.createNewBase')} position="right">
-            <button onClick={handleCreateBase} className="side-dock-ribbon-action">
-              <LayoutList size={18} />
-            </button>
-          </Tooltip>
-        ) : null;
-      case 'sync':
-        return corePlugins.sync ? (
-          <Tooltip key="sync" content={t('app.ribbon.syncNow')} position="right">
-            <button
-              onClick={() => {
-                if (activeVault) triggerSync(activeVault);
-              }}
-              className="side-dock-ribbon-action hover:text-sky-400"
-            >
-              <RefreshCw size={17} className={isSyncing ? 'animate-spin text-sky-400' : ''} />
-            </button>
-          </Tooltip>
-        ) : null;
-      default:
-        return null;
-    }
-  };
-
   // If no active vault is defined, render VaultManagerModal in standalone full-window mode.
   // The main workspace cannot function without a valid vault folder.
   if (!activeVault) {
@@ -863,44 +764,31 @@ const MainApp: React.FC = () => {
             Configurable dynamic actions with dark tooltips
             ======================================================== */}
         {settings.showRibbon && (
-        <div className="side-dock-ribbon">
-          {/* Logo at the top */}
-          <div className="mb-2 p-1 flex items-center justify-center">
-            <UranoLogo size={22} className="hover:scale-105 transition-transform" />
-          </div>
-
-          {/* Toggle sidebar button if sidebar is currently collapsed */}
-          {!showLeftSidebar && (
-            <Tooltip content={t('app.ribbon.showSidebar')} position="right">
-              <button
-                onClick={() => setShowLeftSidebar(true)}
-                className="side-dock-ribbon-action text-urano-muted hover:text-urano-text"
-              >
-                <PanelLeft size={18} />
-              </button>
-            </Tooltip>
-          )}
-
-          {/* Dynamic Ribbon Items according to user configuration and order */}
-          {(settings.ribbonItems || [])
-            .filter((item) => item.visible)
-            .map((item) => renderRibbonAction(item.id))}
-
-          <div className="flex-1" />
-
-          {/* Settings (Ctrl+,) at Bottom of Ribbon — only shown when left sidebar is collapsed */}
-          {!showLeftSidebar && (
-            <Tooltip content={t('app.ribbon.settings')} shortcut="Ctrl+," position="right">
-              <button
-                onClick={() => openSettings()}
-                aria-label={t('app.ribbon.settings')}
-                className="side-dock-ribbon-action mb-1 text-urano-muted hover:text-urano-text"
-              >
-                <Settings size={18} />
-              </button>
-            </Tooltip>
-          )}
-        </div>
+          <Ribbon
+            ribbonItems={settings.ribbonItems}
+            corePlugins={corePlugins}
+            showLeftSidebar={showLeftSidebar}
+            activeTabId={activeTabId}
+            isSyncing={isSyncing}
+            onShowSidebar={() => setShowLeftSidebar(true)}
+            onOpenQuickSwitcher={() => {
+              setPaletteMode('files');
+              setPaletteOpen(true);
+            }}
+            onOpenCommandPalette={() => {
+              setPaletteMode('commands');
+              setPaletteOpen(true);
+            }}
+            onOpenGraph={handleOpenGraphTab}
+            onCreateCanvas={handleCreateCanvas}
+            onOpenDailyNote={handleOpenDailyNote}
+            onOpenTemplates={handleOpenTemplateModal}
+            onCreateBase={handleCreateBase}
+            onSyncNow={() => {
+              if (activeVault) triggerSync(activeVault);
+            }}
+            onOpenSettings={() => openSettings()}
+          />
         )}
 
         {/* ========================================================
