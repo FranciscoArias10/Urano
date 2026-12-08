@@ -34,11 +34,6 @@ import { themeService } from '../../services/themeService';
 import { invoke } from '@tauri-apps/api/core';
 import { useVaultStore } from '../../stores/vaultStore';
 import { FILE_RENAMED_EVENT } from '../../services/linkRefactorService';
-import {
-  normalizeFileNameInput,
-  stripInlineTitleNewlines,
-  validateFileName,
-} from '../../utils/fileNameValidation';
 import { getRelativeVaultPath, isPathExcluded, isSamePath, normalizePath } from '../../utils/pathUtils';
 import { formatVaultLink } from '../../utils/linkFormatUtils';
 import { UranoMenu, MenuItemData } from '../common/UranoMenu';
@@ -64,6 +59,7 @@ import {
 } from './editorExtensions';
 import { createEditorCommands } from './editorCommands';
 import { createEditorContextMenuHandler, useImageContextMenu } from './editorContextMenu';
+import { useInlineTitle } from './useInlineTitle';
 import { FileText } from 'lucide-react';
 
 interface EditorProps {
@@ -89,7 +85,6 @@ export const Editor: React.FC<EditorProps> = ({
   const currentPathRef = useRef<string | null>(null);
   const inlineTitleRef = useRef<HTMLInputElement>(null);
   const lastDispatchedDocRef = useRef<string>('');
-  const isRenamingTitleRef = useRef<boolean>(false);
 
   // Independent CodeMirror 6 Compartments for dynamic reconfiguration without recreating the view
   const livePreviewCompartment = useRef(new Compartment());
@@ -222,8 +217,6 @@ export const Editor: React.FC<EditorProps> = ({
 
   const { showNotice, upsertNotice, removeNotice } = useNoticeStore();
   const t = useT();
-  const skipNextTitleBlurRef = useRef(false);
-  const INLINE_TITLE_NOTICE_ID = 'inline-title-validation';
 
   // Synchronize CodeMirror buffer immediately before or upon switching to 'reading' mode,
   // and request a layout measure when switching back to editing mode.
@@ -263,34 +256,27 @@ export const Editor: React.FC<EditorProps> = ({
     }
   };
 
-  const cleanTitle = useMemo(() => {
-    if (activeFile) {
-      const rel = getRelativeVaultPath(activeFile, activeVault || '');
-      const parts = rel.split('/').filter(Boolean);
-      const name = parts.pop() || '';
-      return name.replace(/\.(md|canvas|base)$/i, '') || name;
-    }
-    return activeFileName ? activeFileName.replace(/\.(md|canvas|base)$/i, '') : t('common.untitled');
-  }, [activeFile, activeVault, activeFileName, t]);
-
-  const activeNoteExtension = useMemo(() => {
-    if (!activeFile) return '.md';
-    const norm = normalizePath(activeFile);
-    const last = norm.split('/').pop() || '';
-    const dot = last.lastIndexOf('.');
-    return dot > 0 ? last.slice(dot) : '.md';
-  }, [activeFile]);
-
-  // Estado local para edición de título sin renombrar en cada pulsación
-  const [draftTitle, setDraftTitle] = useState(cleanTitle);
-  const [hasInlineTitleError, setHasInlineTitleError] = useState(false);
-
-  // Sincronización bidireccional: si el archivo se renombra o cambia la nota activa, actualizar draftTitle y limpiar avisos
-  useEffect(() => {
-    setDraftTitle(cleanTitle);
-    setHasInlineTitleError(false);
-    removeNotice(INLINE_TITLE_NOTICE_ID);
-  }, [cleanTitle, activeFile, removeNotice]);
+  // Inline title: draft title, live validation and rename on commit
+  const {
+    cleanTitle,
+    draftTitle,
+    hasInlineTitleError,
+    handleTitleChange,
+    handleTitlePaste,
+    handleTitleKeyDown,
+    handleTitleBlur,
+  } = useInlineTitle({
+    activeFile,
+    activeVault,
+    activeFileName,
+    fileTree,
+    renameNoteWithLinkRefactor,
+    upsertNotice,
+    removeNotice,
+    t,
+    viewRef,
+    inlineTitleRef,
+  });
 
   // Compute available notes for autocompletion (respecting userIgnoreFilters & newLinkFormat)
   const userIgnoreFilters = useSettingsStore((s) => s.settings.userIgnoreFilters) || [];
@@ -789,158 +775,6 @@ export const Editor: React.FC<EditorProps> = ({
 
   // Listen for image-specific context menu events (1:1 with Urano)
   useImageContextMenu({ viewRef, onOpenInNewTab, deleteItem, showNotice, t, setContextMenu });
-
-  const updateInlineTitleLiveFeedback = (rawVal: string) => {
-    if (!activeFile || !activeFile.trim()) return;
-    const live = validateFileName(rawVal, {
-      allowEmpty: true,
-      extension: activeNoteExtension,
-      currentPath: activeFile,
-      existingItems: fileTree,
-    });
-    if (!live.valid && live.error) {
-      setHasInlineTitleError(true);
-      upsertNotice(INLINE_TITLE_NOTICE_ID, live.error, 4000, 'error');
-    } else if (live.warning) {
-      setHasInlineTitleError(false);
-      upsertNotice(INLINE_TITLE_NOTICE_ID, live.warning, 4000, 'warning');
-    } else {
-      setHasInlineTitleError(false);
-      removeNotice(INLINE_TITLE_NOTICE_ID);
-    }
-  };
-
-  const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const nextVal = stripInlineTitleNewlines(e.target.value);
-    setDraftTitle(nextVal);
-    updateInlineTitleLiveFeedback(nextVal);
-  };
-
-  const handleTitlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
-    const pasted = e.clipboardData?.getData('text/plain') ?? '';
-    if (/[\r\n]/.test(pasted)) {
-      e.preventDefault();
-      const input = e.currentTarget;
-      const start = input.selectionStart ?? draftTitle.length;
-      const end = input.selectionEnd ?? draftTitle.length;
-      const cleanPaste = stripInlineTitleNewlines(pasted);
-      const nextVal = `${draftTitle.slice(0, start)}${cleanPaste}${draftTitle.slice(end)}`;
-      setDraftTitle(nextVal);
-      updateInlineTitleLiveFeedback(nextVal);
-      const caret = start + cleanPaste.length;
-      requestAnimationFrame(() => {
-        input.setSelectionRange(caret, caret);
-      });
-    }
-  };
-
-  const commitInlineTitleRename = async (): Promise<boolean> => {
-    if (!activeFile || !activeFile.trim() || isRenamingTitleRef.current) return true;
-    const newTitle = normalizeFileNameInput(draftTitle);
-
-    // Si el usuario deja el nombre vacío al renombrar, revertir silenciosamente al nombre anterior
-    if (!newTitle) {
-      removeNotice(INLINE_TITLE_NOTICE_ID);
-      setHasInlineTitleError(false);
-      setDraftTitle(cleanTitle);
-      return true;
-    }
-
-    if (newTitle === cleanTitle) {
-      removeNotice(INLINE_TITLE_NOTICE_ID);
-      setHasInlineTitleError(false);
-      if (draftTitle !== cleanTitle) {
-        setDraftTitle(cleanTitle);
-      }
-      return true;
-    }
-
-    const preCheck = validateFileName(newTitle, {
-      extension: activeNoteExtension,
-      currentPath: activeFile,
-      existingItems: fileTree,
-    });
-    if (!preCheck.valid) {
-      upsertNotice(
-        INLINE_TITLE_NOTICE_ID,
-        preCheck.error || t('editor.notices.invalidFileName'),
-        4000,
-        'error'
-      );
-      setHasInlineTitleError(false);
-      setDraftTitle(cleanTitle);
-      return false;
-    }
-
-    isRenamingTitleRef.current = true;
-    try {
-      const result = await renameNoteWithLinkRefactor(activeFile, newTitle);
-      if (!result.success) {
-        upsertNotice(
-          INLINE_TITLE_NOTICE_ID,
-          result.error || t('editor.notices.invalidFileName'),
-          4000,
-          'error'
-        );
-        setHasInlineTitleError(false);
-        setDraftTitle(cleanTitle);
-        return false;
-      }
-      setHasInlineTitleError(false);
-      if (!preCheck.warning) {
-        removeNotice(INLINE_TITLE_NOTICE_ID);
-      }
-      return true;
-    } finally {
-      isRenamingTitleRef.current = false;
-    }
-  };
-
-  // Handle .inline-title keyboard events (Enter / Tab / ArrowDown / Escape)
-  const handleTitleKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!activeFile || !activeFile.trim() || e.nativeEvent.isComposing) return;
-    if (e.key === 'Enter' || e.key === 'Tab' || e.key === 'ArrowDown') {
-      e.preventDefault();
-      const ok = await commitInlineTitleRename();
-      if (!ok) return;
-
-      // Smoothly transition focus to beginning of CodeMirror 6 editor without double-committing on blur
-      skipNextTitleBlurRef.current = true;
-      if (viewRef.current) {
-        viewRef.current.focus();
-        viewRef.current.dispatch({
-          selection: { anchor: 0, head: 0 },
-          scrollIntoView: true,
-        });
-      }
-      setTimeout(() => {
-        skipNextTitleBlurRef.current = false;
-      }, 0);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      skipNextTitleBlurRef.current = true;
-      removeNotice(INLINE_TITLE_NOTICE_ID);
-      setHasInlineTitleError(false);
-      setDraftTitle(cleanTitle);
-      if (viewRef.current) {
-        viewRef.current.focus();
-      } else {
-        inlineTitleRef.current?.blur();
-      }
-      setTimeout(() => {
-        skipNextTitleBlurRef.current = false;
-      }, 0);
-    }
-  };
-
-  // Handle .inline-title onBlur (auto-commit rename or revert cleanly)
-  const handleTitleBlur = async () => {
-    if (skipNextTitleBlurRef.current) {
-      skipNextTitleBlurRef.current = false;
-      return;
-    }
-    await commitInlineTitleRename();
-  };
 
   // Formatting, insert, clipboard, link and Note Composer commands (see editorCommands.ts)
   const editorCommands = createEditorCommands({
