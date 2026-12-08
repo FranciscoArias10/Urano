@@ -5,7 +5,6 @@ import {
   Compartment,
   RangeSetBuilder,
   Prec,
-  Annotation,
   Transaction,
 } from '@codemirror/state';
 import {
@@ -78,6 +77,12 @@ import { FileItem } from '../../types';
 import { ReadingView } from './ReadingView';
 import { EmbeddedBacklinks } from '../backlinks/EmbeddedBacklinks';
 import {
+  externalSyncAnnotation,
+  getActiveEditorView,
+  setActiveEditorView,
+  clearActiveEditorView,
+} from './activeEditorView';
+import {
   FileText,
   Highlighter,
   Bold,
@@ -132,13 +137,7 @@ interface EditorProps {
   viewMode?: 'live-preview' | 'reading' | 'source';
 }
 
-const externalSyncAnnotation = Annotation.define<boolean>();
-
-// Module-level reference to the active EditorView
-let globalActiveEditorView: EditorView | null = null;
-export const getActiveEditorView = (): EditorView | null => {
-  return globalActiveEditorView || (window as any).__uranoEditorView || null;
-};
+export { getActiveEditorView };
 
 export const Editor: React.FC<EditorProps> = ({
   onWikilinkClick,
@@ -652,12 +651,7 @@ export const Editor: React.FC<EditorProps> = ({
     return () => {
       if (viewRef.current) {
         const view = viewRef.current;
-        if (globalActiveEditorView === view) {
-          globalActiveEditorView = null;
-        }
-        if ((window as any).__uranoEditorView === view) {
-          (window as any).__uranoEditorView = null;
-        }
+        clearActiveEditorView(view);
         view.destroy();
         viewRef.current = null;
         currentPathRef.current = null;
@@ -670,12 +664,7 @@ export const Editor: React.FC<EditorProps> = ({
     const destroyExistingView = () => {
       if (viewRef.current) {
         const prev = viewRef.current;
-        if (globalActiveEditorView === prev) {
-          globalActiveEditorView = null;
-        }
-        if ((window as any).__uranoEditorView === prev) {
-          (window as any).__uranoEditorView = null;
-        }
+        clearActiveEditorView(prev);
         prev.destroy();
         viewRef.current = null;
       }
@@ -828,8 +817,7 @@ export const Editor: React.FC<EditorProps> = ({
     });
 
     viewRef.current = view;
-    globalActiveEditorView = view;
-    (window as any).__uranoEditorView = view;
+    setActiveEditorView(view);
     lastDispatchedDocRef.current = fileContent;
 
     const initialJump = peekPendingEditorJump(activeFile);
