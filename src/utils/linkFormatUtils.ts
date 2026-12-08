@@ -78,7 +78,12 @@ export function formatVaultLink(params: {
   const isMd = /\.(md|markdown)$/i.test(fileName);
   const displayTitle = fileName.replace(/\.(md|markdown|canvas|base)$/i, '') || fileName;
 
-  const relFromVault = vaultPath ? getRelativeVaultPath(normTarget, vaultPath) : fileName;
+  // `getRelativeVaultPath` drops `.md`/`.canvas`/`.base`: put the real extension back so
+  // markdown links and links to canvases/bases point at the actual file.
+  const strippedRel = vaultPath ? getRelativeVaultPath(normTarget, vaultPath) : fileName;
+  const ext = fileName.includes('.') ? fileName.slice(fileName.lastIndexOf('.')) : '';
+  const relFromVault =
+    ext && !strippedRel.toLowerCase().endsWith(ext.toLowerCase()) ? `${strippedRel}${ext}` : strippedRel;
   const relTargetForWiki = isMd ? relFromVault.replace(/\.(md|markdown)$/i, '') : relFromVault;
 
   const isUniqueName = isMd
