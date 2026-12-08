@@ -56,7 +56,6 @@ import {
 import { FileRecoveryModal } from './components/recovery/FileRecoveryModal';
 import { UpdateLinksModal } from './components/common/UpdateLinksModal';
 import { GlobalSearchPanel } from './components/search/GlobalSearchPanel';
-import { URANO_EDITOR_JUMP_EVENT } from './components/search/searchEngine';
 import { BookmarksPanel } from './components/bookmarks/BookmarksPanel';
 import { URANO_REVEAL_FOLDER_EVENT } from './utils/bookmarksUtils';
 import { Tooltip } from './components/common/Tooltip';
@@ -85,7 +84,6 @@ import { NoticeContainer, useNoticeStore } from './components/common/Notice';
 import { VaultManagerModal } from './components/vault/VaultManagerModal';
 import { PagePreviewPopover } from './components/preview/PagePreviewPopover';
 import { ProgressBarScreen } from './components/common/ProgressBarScreen';
-import { isCommandTriggered } from './services/hotkeyRegistry';
 import {
   Search,
   GitFork,
@@ -113,6 +111,11 @@ import {
 import { isPathExcluded } from './utils/pathUtils';
 import { makeTabId, getTabMetaForPath } from './app/tabUtils';
 import { buildPaletteCommands } from './app/paletteCommands';
+import {
+  useGlobalShortcuts,
+  createNoopShortcutHandlers,
+  type ShortcutHandlers,
+} from './app/useGlobalShortcuts';
 
 /** Background pull interval for Google Drive changes made on other devices. */
 const BACKGROUND_SYNC_INTERVAL_MS = 5 * 60 * 1000;
@@ -188,45 +191,7 @@ const MainApp: React.FC = () => {
   const skipHistoryRecordRef = useRef(false);
 
   // Latest shortcut handlers (kept in a ref so the global listener never goes stale)
-  const shortcutsRef = useRef<{
-    back: () => void;
-    forward: () => void;
-    newTab: () => void;
-    closeTab: () => void;
-    toggleViewMode: () => void;
-    toggleSourceMode: () => void;
-    openCommandPalette: () => void;
-    openQuickSwitcher: () => void;
-    openGraph: () => void;
-    newNote: () => void;
-    toggleSettings: () => void;
-    toggleLeftSidebar: () => void;
-    toggleBacklinks: () => void;
-    toggleBacklinksInDocument: () => void;
-    openHelp: () => void;
-    openSearch: () => void;
-    openTemplates: () => void;
-    reload: () => void;
-  }>({
-    back: () => {},
-    forward: () => {},
-    newTab: () => {},
-    closeTab: () => {},
-    toggleViewMode: () => {},
-    toggleSourceMode: () => {},
-    openCommandPalette: () => {},
-    openQuickSwitcher: () => {},
-    openGraph: () => {},
-    newNote: () => {},
-    toggleSettings: () => {},
-    toggleLeftSidebar: () => {},
-    toggleBacklinks: () => {},
-    toggleBacklinksInDocument: () => {},
-    openHelp: () => {},
-    openSearch: () => {},
-    openTemplates: () => {},
-    reload: () => {},
-  });
+  const shortcutsRef = useRef<ShortcutHandlers>(createNoopShortcutHandlers());
   const paletteCommandsRef = useRef<CommandItem[]>([]);
 
   // Left Sidebar State (Toggle + 3 Tabs: files, search, bookmarks)
@@ -1226,165 +1191,16 @@ const MainApp: React.FC = () => {
     })();
 
   // Global Keyboard Shortcuts (Urano matching)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
-      const target = e.target as HTMLElement | null;
-      const isInput =
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.isContentEditable);
-
-      // If user is typing in an input/textarea and no modifiers are pressed (except function keys like F1-F12),
-      // don't intercept normal typing keystrokes
-      const hasModifiers = e.ctrlKey || e.metaKey || e.altKey;
-      const isFunctionKey = /^F\d{1,2}$/.test(e.key);
-      if (isInput && !hasModifiers && !isFunctionKey) {
-        return;
-      }
-
-      const { hotkeys: rawHotkeys, corePlugins: activePlugins } = useSettingsStore.getState().settings;
-      const customHotkeys = rawHotkeys || {};
-
-      if (activePlugins['command-palette'] && isCommandTriggered(e, 'command-palette:open', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.openCommandPalette();
-        return;
-      }
-      if (activePlugins.switcher && isCommandTriggered(e, 'quick-switcher:open', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.openQuickSwitcher();
-        return;
-      }
-      if (activePlugins.graph && isCommandTriggered(e, 'graph:open', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.openGraph();
-        return;
-      }
-      if (activePlugins['file-explorer'] && isCommandTriggered(e, 'file-explorer:new-note', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.newNote();
-        return;
-      }
-      if (isCommandTriggered(e, 'workspace:new-tab', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.newTab();
-        return;
-      }
-      if (isCommandTriggered(e, 'workspace:close-tab', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.closeTab();
-        return;
-      }
-      if (isCommandTriggered(e, 'markdown:toggle-preview', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.toggleViewMode();
-        return;
-      }
-      if (isCommandTriggered(e, 'editor:toggle-source', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.toggleSourceMode();
-        return;
-      }
-      if (isCommandTriggered(e, 'app:go-back', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.back();
-        return;
-      }
-      if (isCommandTriggered(e, 'app:go-forward', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.forward();
-        return;
-      }
-      if (isCommandTriggered(e, 'app:open-settings', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.toggleSettings();
-        return;
-      }
-      if (isCommandTriggered(e, 'app:open-help', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.openHelp();
-        return;
-      }
-      if (isCommandTriggered(e, 'workspace:toggle-left-sidebar', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.toggleLeftSidebar();
-        return;
-      }
-      if (activePlugins.backlink && isCommandTriggered(e, 'workspace:toggle-backlinks', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.toggleBacklinks();
-        return;
-      }
-      if (activePlugins.backlink && isCommandTriggered(e, 'backlink:toggle-in-document', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.toggleBacklinksInDocument();
-        return;
-      }
-      if (activePlugins['global-search'] && isCommandTriggered(e, 'global-search:open', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.openSearch();
-        return;
-      }
-      if (activePlugins.templates && isCommandTriggered(e, 'templates:insert', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.openTemplates();
-        return;
-      }
-      if (isCommandTriggered(e, 'app:reload', customHotkeys)) {
-        e.preventDefault();
-        shortcutsRef.current.reload();
-        return;
-      }
-
-      // Check remaining palette commands dynamically (avoid firing editor formatting shortcuts inside non-editor inputs)
-      const isNonEditorInput = Boolean(isInput && !target?.closest('.cm-editor'));
-      const matched = paletteCommandsRef.current.find((cmd) => {
-        if (
-          isNonEditorInput &&
-          cmd.id.startsWith('editor:') &&
-          cmd.id !== 'editor:save-file'
-        ) {
-          return false;
-        }
-        return isCommandTriggered(e, cmd.id, customHotkeys);
-      });
-      if (matched && matched.action) {
-        e.preventDefault();
-        matched.action();
-        return;
-      }
-    };
-
-    const handleUranoSearch = (e: Event) => {
-      const detailQuery = (e as CustomEvent<{ query?: string }>).detail?.query;
-      if (detailQuery !== undefined) {
-        (window as any).__uranoInitialSearchQuery = detailQuery;
-      }
-      setShowLeftSidebar(true);
-      setSidebarTab('search');
-    };
-
-    const handleUranoTemplates = () => {
-      openTemplateModalRef.current();
-    };
-
-    const handleUranoEditorJump = () => {
-      setViewMode((prev) => (prev === 'reading' ? lastEditingModeRef.current || 'live-preview' : prev));
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('urano-search', handleUranoSearch);
-    window.addEventListener('urano-open-templates', handleUranoTemplates);
-    window.addEventListener(URANO_EDITOR_JUMP_EVENT, handleUranoEditorJump);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('urano-search', handleUranoSearch);
-      window.removeEventListener('urano-open-templates', handleUranoTemplates);
-      window.removeEventListener(URANO_EDITOR_JUMP_EVENT, handleUranoEditorJump);
-    };
-  }, [activeVault]);
+  useGlobalShortcuts({
+    activeVault,
+    shortcutsRef,
+    paletteCommandsRef,
+    openTemplateModalRef,
+    lastEditingModeRef,
+    setShowLeftSidebar,
+    setSidebarTab,
+    setViewMode,
+  });
 
   // Folder open picker dialog
   const handleOpenFolderDialog = async () => {
