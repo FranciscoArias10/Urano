@@ -1,6 +1,7 @@
 [package]
 name = "urano"
 version = "0.1.0"
+license = "MIT"
 description = "Urano - Local-First Markdown Notes with Google Drive Sync"
 authors = ["Urano"]
 edition = "2021"

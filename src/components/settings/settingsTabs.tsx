@@ -72,6 +72,7 @@ import { useVaultStore } from '../../stores/vaultStore';
 import { useNoticeStore } from '../common/Notice';
 import { themeService } from '../../services/themeService';
 import { invoke, convertFileSrc } from '@tauri-apps/api/core';
+import { getVersion } from '@tauri-apps/api/app';
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
 import { openExternalUrl } from '../../editor/liveMarkdown';
 import { ThemeSelectorControl, InstalledThemesRow } from './appearance/ThemeSelectorControl';
@@ -236,8 +237,27 @@ export interface SettingTabsContext {
   onOpenLocalesFolder?: () => void;
 }
 
-export const URANO_VERSION = '1.14.5';
-export const URANO_INSTALLER_VERSION = '1.14.4';
+/** App version baked in at build time from package.json (see vite.config.ts). */
+export const URANO_VERSION: string = __URANO_VERSION__;
+
+const URANO_REPO = 'FranciscoArias10/Urano';
+const URANO_DEFAULT_BRANCH = 'main';
+export const URANO_LICENSE_URL = `https://github.com/${URANO_REPO}/blob/${URANO_DEFAULT_BRANCH}/LICENSE`;
+
+let runtimeVersionPromise: Promise<string> | null = null;
+
+/**
+ * Version reported by Tauri for the running binary (tauri.conf.json → package.json).
+ * Falls back to the build-time version outside Tauri (e.g. `vite dev` in a browser).
+ */
+export function getUranoVersion(): Promise<string> {
+  if (!runtimeVersionPromise) {
+    runtimeVersionPromise = getVersion()
+      .then((v) => (typeof v === 'string' && v.trim() ? v.trim() : URANO_VERSION))
+      .catch(() => URANO_VERSION);
+  }
+  return runtimeVersionPromise;
+}
 /** Documentación para añadir un idioma (cuando no hay bóveda abierta). */
 export const LOCALES_DOCS_URL = 'https://github.com/FranciscoArias10/Urano#languages';
 
@@ -473,12 +493,13 @@ export async function checkUranoUpdates(): Promise<{
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return { status: 'error' };
   }
+  const currentVersion = await getUranoVersion();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6000);
   try {
     try {
       const releaseResp = await fetch(
-        'https://api.github.com/repos/FranciscoArias10/Urano/releases/latest',
+        `https://api.github.com/repos/${URANO_REPO}/releases/latest`,
         {
           headers: { Accept: 'application/vnd.github+json' },
           signal: controller.signal,
@@ -487,7 +508,7 @@ export async function checkUranoUpdates(): Promise<{
       if (releaseResp.ok) {
         const data = (await releaseResp.json()) as { tag_name?: string; name?: string };
         const remoteVer = (data.tag_name || data.name || '').trim().replace(/^v/i, '');
-        if (remoteVer && isNewerSemver(remoteVer, URANO_VERSION)) {
+        if (remoteVer && isNewerSemver(remoteVer, currentVersion)) {
           return { status: 'update-available', latestVersion: remoteVer };
         }
         return { status: 'up-to-date' };
@@ -497,13 +518,13 @@ export async function checkUranoUpdates(): Promise<{
     }
 
     const pkgResp = await fetch(
-      'https://raw.githubusercontent.com/FranciscoArias10/Urano/master/package.json',
+      `https://raw.githubusercontent.com/${URANO_REPO}/${URANO_DEFAULT_BRANCH}/package.json`,
       { signal: controller.signal }
     );
     if (pkgResp.ok) {
       const pkg = (await pkgResp.json()) as { version?: string };
       const remoteVer = (pkg.version || '').trim().replace(/^v/i, '');
-      if (remoteVer && isNewerSemver(remoteVer, URANO_VERSION)) {
+      if (remoteVer && isNewerSemver(remoteVer, currentVersion)) {
         return { status: 'update-available', latestVersion: remoteVer };
       }
       return { status: 'up-to-date' };
@@ -584,6 +605,16 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
   const setActiveTab = useSettingsStore((s) => s.setActiveTab);
   const openHotkeysForPlugin = useSettingsStore((s) => s.openHotkeysForPlugin);
   const startupMs = useSettingsStore((s) => s.startupMs);
+  const [appVersion, setAppVersion] = useState(URANO_VERSION);
+  useEffect(() => {
+    let alive = true;
+    void getUranoVersion().then((v) => {
+      if (alive) setAppVersion(v);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const { showNotice } = useNoticeStore();
 
   const sync = useSyncStore();
@@ -612,15 +643,11 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
         items: [
           {
             id: 'version',
-            name: t('general.version', { version: URANO_VERSION }),
+            name: t('general.version', { version: appVersion }),
             desc: (
-              <>
-                {t('general.installerVersion', { version: URANO_INSTALLER_VERSION })}
-                <br />
-                <SettingLink href="https://github.com/FranciscoArias10/Urano/releases">{t('general.readChangelog')}</SettingLink>
-              </>
+              <SettingLink href={`https://github.com/${URANO_REPO}/releases`}>{t('general.readChangelog')}</SettingLink>
             ),
-            descText: `${t('general.installerVersion', { version: URANO_INSTALLER_VERSION })} ${t('general.readChangelog')}`,
+            descText: t('general.readChangelog'),
             control: <CheckForUpdatesButton t={t} />,
           },
           {
@@ -709,24 +736,14 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
             ),
           },
           {
-            id: 'commercial-license',
-            name: t('general.commercialLicense'),
-            desc: (
-              <>
-                {t('general.commercialLicenseDesc')}{' '}
-                <SettingLink href="https://github.com/FranciscoArias10/Urano/blob/master/LICENSE">{t('general.learnMore')}</SettingLink>
-              </>
-            ),
-            descText: `${t('general.commercialLicenseDesc')} ${t('general.learnMore')}`,
+            id: 'license',
+            name: t('general.license'),
+            desc: t('general.licenseDesc'),
+            aliases: ['mit', 'license', 'licencia', 'open source', 'código abierto'],
             control: (
-              <>
-                <SettingButton onClick={() => showNotice(t('general.freeLicenseNotice'), 3000, 'info')}>
-                  {t('general.activate')}
-                </SettingButton>
-                <SettingButton onClick={() => openExternalUrl('https://github.com/FranciscoArias10/Urano')}>
-                  {t('general.purchase')}
-                </SettingButton>
-              </>
+              <SettingButton onClick={() => openExternalUrl(URANO_LICENSE_URL)}>
+                {t('general.viewLicense')}
+              </SettingButton>
             ),
           },
         ],
