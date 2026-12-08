@@ -117,6 +117,7 @@ import {
   type ShortcutHandlers,
 } from './app/useGlobalShortcuts';
 import { useDriveAutoSync, useFileRecoveryTicker } from './app/useBackgroundTasks';
+import { useTabPersistence } from './app/useTabPersistence';
 
 const isSettingsWindow =
   typeof window !== 'undefined' &&
@@ -740,149 +741,17 @@ const MainApp: React.FC = () => {
     };
   }, []);
 
-  // Restore tabs from localStorage when vault is loaded
-  useEffect(() => {
-    if (!activeVault) return;
-    const { files: currentVaultFiles, activeFile: currentActiveFile, activeFileName: currentActiveName } =
-      useVaultStore.getState();
-    const fileExistsInVault = (fp?: string) =>
-      Boolean(fp && currentVaultFiles.some((f) => !f.isDir && isSamePath(f.path, fp)));
-
-    try {
-      const normKey = normalizePath(activeVault);
-      const raw =
-        localStorage.getItem(`urano_tabs_${normKey}`) ||
-        localStorage.getItem(`urano_tabs_${activeVault}`);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const validTabs: TabItem[] = parsed.filter(
-            (tab: TabItem) =>
-              tab.type === 'empty' ||
-              tab.type === 'graph' ||
-              (Boolean(tab.filePath) &&
-                isNativeVaultFile(tab.filePath!) &&
-                fileExistsInVault(tab.filePath))
-          );
-          if (validTabs.length > 0) {
-            if (currentActiveFile && fileExistsInVault(currentActiveFile)) {
-              const matchingTab = validTabs.find((tab) =>
-                isSamePath(tab.filePath, currentActiveFile)
-              );
-              if (matchingTab) {
-                setTabs(validTabs);
-                setActiveTabId(matchingTab.id);
-              } else {
-                const fallbackTitle = currentActiveName
-                  ? currentActiveName.replace(/\.(md|markdown|canvas|base)$/i, '') ||
-                    currentActiveName
-                  : t('common.untitled');
-                const { type, title } = getTabMetaForPath(
-                  currentActiveFile,
-                  activeVault,
-                  fallbackTitle
-                );
-                const emptyIdx = validTabs.findIndex(
-                  (tab) => !tab.filePath || tab.type === 'empty'
-                );
-                let targetTabId: string;
-                let updatedTabs: TabItem[];
-                if (emptyIdx !== -1) {
-                  targetTabId = validTabs[emptyIdx].id;
-                  updatedTabs = validTabs.map((tab, idx) =>
-                    idx === emptyIdx
-                      ? { ...tab, type, filePath: currentActiveFile, title, isDirty: false }
-                      : tab
-                  );
-                } else {
-                  targetTabId = makeTabId();
-                  updatedTabs = [
-                    ...validTabs,
-                    {
-                      id: targetTabId,
-                      type,
-                      filePath: currentActiveFile,
-                      title,
-                      isDirty: false,
-                    },
-                  ];
-                }
-                setTabs(updatedTabs);
-                setActiveTabId(targetTabId);
-                setNavHistory({
-                  [targetTabId]: pushHistoryEntry(undefined, currentActiveFile),
-                });
-              }
-            } else {
-              setTabs(validTabs);
-              const fallbackTab = validTabs[validTabs.length - 1];
-              setActiveTabId(fallbackTab.id);
-              if (
-                fallbackTab.filePath &&
-                fallbackTab.type !== 'empty' &&
-                fallbackTab.type !== 'graph'
-              ) {
-                void selectFile(fallbackTab.filePath);
-              } else {
-                void closeActiveFile();
-              }
-            }
-            return;
-          }
-        }
-      }
-    } catch (e) {
-      console.warn('Error al restaurar pestañas desde localStorage:', e);
-    }
-
-    // If setVault already opened an initial file (e.g. Bienvenido.md / Welcome.md), host it in the active tab
-    if (currentActiveFile && fileExistsInVault(currentActiveFile)) {
-      const fallbackTitle = currentActiveName
-        ? currentActiveName.replace(/\.(md|markdown|canvas|base)$/i, '') || currentActiveName
-        : t('common.untitled');
-      const { type, title } = getTabMetaForPath(currentActiveFile, activeVault, fallbackTitle);
-      const initialTabId = makeTabId();
-      setTabs([
-        {
-          id: initialTabId,
-          type,
-          filePath: currentActiveFile,
-          title,
-          isDirty: false,
-        },
-      ]);
-      setActiveTabId(initialTabId);
-      setNavHistory({
-        [initialTabId]: pushHistoryEntry(undefined, currentActiveFile),
-      });
-      return;
-    }
-
-    // Default to an empty in-memory tab if no tabs were saved ("Nueva pestaña" screensaver)
-    const newTabId = makeTabId();
-    setTabs([
-      {
-        id: newTabId,
-        type: 'empty',
-        title: t('tabs.newTabLabel') || 'Nueva pestaña',
-      },
-    ]);
-    setActiveTabId(newTabId);
-    closeActiveFile();
-  }, [activeVault]);
-
-  // Save tabs to localStorage per vault with normalized key
-  useEffect(() => {
-    if (!activeVault) return;
-    try {
-      const normKey = normalizePath(activeVault);
-      if (tabs.length > 0) {
-        localStorage.setItem(`urano_tabs_${normKey}`, JSON.stringify(tabs));
-      } else {
-        localStorage.removeItem(`urano_tabs_${normKey}`);
-      }
-    } catch {}
-  }, [tabs, activeVault]);
+  // Restore tabs from localStorage when vault is loaded, and save them per vault
+  useTabPersistence({
+    activeVault,
+    tabs,
+    t,
+    setTabs,
+    setActiveTabId,
+    setNavHistory,
+    selectFile,
+    closeActiveFile,
+  });
 
   // Note Composer merge opener & global event listeners
   const openMergeModalForFile = useCallback((sourcePath: string) => {
