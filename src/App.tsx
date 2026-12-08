@@ -141,41 +141,10 @@ import {
   Clock,
 } from 'lucide-react';
 import { isPathExcluded } from './utils/pathUtils';
-
-/** Stable, unique identifier for a workspace leaf (tab). */
-let tabIdCounter = 0;
-const makeTabId = () => {
-  tabIdCounter += 1;
-  return `tab_${Date.now()}_${tabIdCounter}`;
-};
+import { makeTabId, getTabMetaForPath } from './app/tabUtils';
 
 /** Background pull interval for Google Drive changes made on other devices. */
 const BACKGROUND_SYNC_INTERVAL_MS = 5 * 60 * 1000;
-
-function getTabMetaForPath(
-  filePath: string,
-  activeVault: string | null | undefined,
-  fallbackTitle: string
-): { type: TabItem['type']; title: string } {
-  const lower = filePath.toLowerCase();
-  let type: TabItem['type'] = 'note';
-  let ext = '.md';
-  if (lower.endsWith('.canvas')) {
-    type = 'canvas';
-    ext = '.canvas';
-  } else if (lower.endsWith('.base')) {
-    type = 'base';
-    ext = '.base';
-  } else if (isImagePath(filePath)) {
-    type = 'image';
-    ext = '';
-  }
-  const rel = getRelativeVaultPath(filePath, activeVault || '');
-  const rawName = rel.split('/').filter(Boolean).pop() || '';
-  const title =
-    (ext ? rawName.replace(new RegExp(`\\${ext}$`, 'i'), '') : rawName) || fallbackTitle;
-  return { type, title };
-}
 
 const isSettingsWindow =
   typeof window !== 'undefined' &&
