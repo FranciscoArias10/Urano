@@ -43,21 +43,15 @@ import {
   useSettingsStore,
 } from './stores/settingsStore';
 import { useLocaleStore, useT } from './stores/localeStore';
-import { UranoLogo } from './components/common/UranoLogo';
 import { WindowControls } from './components/layout/WindowControls';
 import { Ribbon } from './components/layout/Ribbon';
 import { LeftSidebar } from './components/layout/LeftSidebar';
+import { EmptyTabState } from './components/layout/EmptyTabState';
 import { NoticeContainer, useNoticeStore } from './components/common/Notice';
 import { VaultManagerModal } from './components/vault/VaultManagerModal';
 import { VaultSwitcherPopover } from './components/vault/VaultSwitcherPopover';
 import { PagePreviewPopover } from './components/preview/PagePreviewPopover';
 import { ProgressBarScreen } from './components/common/ProgressBarScreen';
-import {
-  Search,
-  SquarePen,
-  Table,
-  LayoutGrid,
-} from 'lucide-react';
 import { buildPaletteCommands } from './app/paletteCommands';
 import {
   useGlobalShortcuts,
@@ -896,84 +890,25 @@ const MainApp: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div className="flex-1 h-full flex flex-col items-center justify-center p-8 text-center bg-urano-bg select-none">
-                <UranoLogo
-                  size={68}
-                  style={{ width: '68px', height: '68px', filter: 'drop-shadow(0 6px 16px rgba(249, 115, 22, 0.28))' }}
-                />
-                <h2 style={{ fontSize: '20px', fontWeight: 600, color: 'var(--text-normal)', marginTop: '12px' }}>
-                  {t('app.emptyState.title')}
-                </h2>
-                <p style={{ fontSize: '13px', color: 'var(--text-muted)', maxWidth: '340px', textAlign: 'center', lineHeight: 1.5, marginTop: '6px', marginBottom: '24px' }}>
-                  {t('app.emptyState.description')}
-                </p>
-
-                <div className="empty-state-action-list">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      reuseActiveTabRef.current = true;
-                      handleCreateUntitledNote();
-                    }}
-                    className="empty-state-action-btn"
-                  >
-                    <div className="empty-state-action-left">
-                      <SquarePen size={16} />
-                      <span>{t('app.emptyState.newNote')}</span>
-                    </div>
-                    <span className="empty-state-action-hotkey">Ctrl + N</span>
-                  </button>
-
-                  {corePlugins.bases && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        reuseActiveTabRef.current = true;
-                        handleCreateBase();
-                      }}
-                      className="empty-state-action-btn"
-                    >
-                      <div className="empty-state-action-left">
-                        <Table size={16} />
-                        <span>{t('app.emptyState.newBase')}</span>
-                      </div>
-                    </button>
-                  )}
-
-                  {corePlugins.canvas && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        reuseActiveTabRef.current = true;
-                        handleCreateCanvas();
-                      }}
-                      className="empty-state-action-btn"
-                    >
-                      <div className="empty-state-action-left">
-                        <LayoutGrid size={16} />
-                        <span>{t('app.emptyState.newCanvas')}</span>
-                      </div>
-                    </button>
-                  )}
-
-                  {corePlugins.switcher && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPaletteMode('files');
-                        setPaletteOpen(true);
-                      }}
-                      className="empty-state-action-btn"
-                    >
-                      <div className="empty-state-action-left">
-                        <Search size={16} />
-                        <span>{t('app.emptyState.goToFile')}</span>
-                      </div>
-                      <span className="empty-state-action-hotkey">Ctrl + O</span>
-                    </button>
-                  )}
-                </div>
-              </div>
+              <EmptyTabState
+                corePlugins={corePlugins}
+                onNewNote={() => {
+                  reuseActiveTabRef.current = true;
+                  handleCreateUntitledNote();
+                }}
+                onNewBase={() => {
+                  reuseActiveTabRef.current = true;
+                  handleCreateBase();
+                }}
+                onNewCanvas={() => {
+                  reuseActiveTabRef.current = true;
+                  handleCreateCanvas();
+                }}
+                onGoToFile={() => {
+                  setPaletteMode('files');
+                  setPaletteOpen(true);
+                }}
+              />
             )}
           </div>
         </main>
