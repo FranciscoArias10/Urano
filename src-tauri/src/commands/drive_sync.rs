@@ -1536,11 +1536,16 @@ enum PlannedOp {
     /// Edited locally, untouched remotely: replace the Drive content (PATCH).
     UpdateRemote { rel: String, abs: PathBuf, mtime: i64, file_id: String },
     /// Edited remotely or created on another device: download into the vault.
-    Download { rel: String, file_id: String, remote_hash: String },
+    /// `local_hash` is the md5 of the local file when the vault was scanned (`None` if it
+    /// did not exist). Right before writing, the file is hashed again: if it changed in the
+    /// meantime (e.g. the editor autosaved while the sync was running) the remote version is
+    /// kept as a "(Conflicto …)" copy instead of overwriting the user's edits.
+    Download { rel: String, file_id: String, remote_hash: String, local_hash: Option<String> },
     /// Edited on both sides: keep the remote copy as "(Conflicto …)" and push the local one.
     Conflict { rel: String, abs: PathBuf, mtime: i64, file_id: String },
     /// Deleted on another device while untouched here: move the local copy to `.urano/trash`.
-    LocalTrash { rel: String, abs: PathBuf },
+    /// `hash` is the md5 at scan time; if the file was edited during the sync it is kept.
+    LocalTrash { rel: String, abs: PathBuf, hash: String },
     /// Deleted locally: move the Drive file to the trash.
     RemoteTrash { rel: String, file_id: String },
 }
@@ -1695,6 +1700,7 @@ fn plan_sync(
                         rel: rel_path.clone(),
                         file_id: r_file.id.clone(),
                         remote_hash: r_hash.to_string(),
+                        local_hash: Some(local.hash.clone()),
                     });
                 } else {
                     // Identical (or both converged to the same content): just refresh the pairing.
@@ -1737,6 +1743,7 @@ fn plan_sync(
                     ops.push(PlannedOp::LocalTrash {
                         rel: rel_path.clone(),
                         abs: local.abs.clone(),
+                        hash: local.hash.clone(),
                     });
                 } else {
                     // Edited here after the remote deletion: local edits win, re-upload it.
@@ -1768,6 +1775,7 @@ fn plan_sync(
                     rel: r_rel.clone(),
                     file_id: r_item.id.clone(),
                     remote_hash: r_hash.to_string(),
+                    local_hash: None,
                 });
             } else {
                 // Deleted locally since the last pass → trash on Drive
@@ -1782,11 +1790,28 @@ fn plan_sync(
                 rel: r_rel.clone(),
                 file_id: r_item.id.clone(),
                 remote_hash: r_item.md5_checksum.clone().unwrap_or_default(),
+                local_hash: None,
             });
         }
     }
 
     ops
+}
+
+/// md5 of the file currently at `path`, `None` when it does not exist. Used right before a
+/// download overwrites (or a remote deletion trashes) a local file, to detect edits made
+/// after the vault was scanned. Any other read error is returned so the operation is skipped
+/// instead of risking the user's data.
+fn current_local_hash(path: &Path) -> Result<Option<String>, String> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(compute_md5(&bytes))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!(
+            "No se pudo comprobar {} antes de sobrescribirlo: {}",
+            path.display(),
+            e
+        )),
+    }
 }
 
 /// Writes `bytes` at `dest`, creating parent folders; returns the md5 of what was written.
@@ -1993,17 +2018,38 @@ async fn sync_vault_with_drive_impl(
                 }
             }
 
-            PlannedOp::Download { rel, file_id, remote_hash } => {
-                let result: Result<String, String> = async {
+            PlannedOp::Download { rel, file_id, remote_hash, local_hash } => {
+                // Ok((remote hash, Some(conflict copy))) when the local file changed after the
+                // scan: the remote version is saved next to it and the local edits are kept.
+                let result: Result<(String, Option<String>), String> = async {
                     let dest = safe_vault_join(v_path, &rel)?;
                     let bytes = download_file_bytes(&client, &token, &file_id).await?;
-                    write_downloaded_file(&dest, &bytes)?;
-                    Ok(if remote_hash.is_empty() { compute_md5(&bytes) } else { remote_hash.clone() })
+                    let hash = if remote_hash.is_empty() {
+                        compute_md5(&bytes)
+                    } else {
+                        remote_hash.clone()
+                    };
+
+                    let current = current_local_hash(&dest)?;
+                    if current == local_hash || current.as_deref() == Some(hash.as_str()) {
+                        // Untouched since the scan (or already identical): safe to overwrite.
+                        write_downloaded_file(&dest, &bytes)?;
+                        return Ok((hash, None));
+                    }
+
+                    // Edited (or created) locally while the sync was running.
+                    let stamp = Utc::now().format("%Y-%m-%d_%H-%M").to_string();
+                    let conflict_rel = conflict_file_name(&rel, &stamp);
+                    let conflict_dest = safe_vault_join(v_path, &conflict_rel)?;
+                    write_downloaded_file(&conflict_dest, &bytes)?;
+                    Ok((hash, Some(conflict_rel)))
                 }
                 .await;
 
                 match result {
-                    Ok(hash) => {
+                    Ok((hash, conflict_rel)) => {
+                        // Pair the file with the remote content: when the local copy diverged,
+                        // the next pass sees "changed locally only" and uploads the user's edits.
                         manifest.files.insert(
                             rel.clone(),
                             ManifestFileEntry {
@@ -2013,8 +2059,13 @@ async fn sync_vault_with_drive_impl(
                             },
                         );
                         newly_downloaded.insert(rel.clone());
-                        emit_log(&app, "download", Some(&rel), None);
-                        downloaded += 1;
+                        if let Some(conflict_rel) = conflict_rel {
+                            emit_log(&app, "conflict", Some(&rel), Some(&conflict_rel));
+                            conflicts += 1;
+                        } else {
+                            emit_log(&app, "download", Some(&rel), None);
+                            downloaded += 1;
+                        }
                     }
                     Err(err) => record_error(&app, &rel, err),
                 }
@@ -2068,7 +2119,27 @@ async fn sync_vault_with_drive_impl(
                 }
             }
 
-            PlannedOp::LocalTrash { rel, abs } => {
+            PlannedOp::LocalTrash { rel, abs, hash } => {
+                match current_local_hash(&abs) {
+                    Ok(Some(current)) if current != hash => {
+                        // Edited while the sync was running: keep it. The manifest entry stays,
+                        // so the next pass sees "edited after the remote deletion" and
+                        // re-uploads it instead of deleting the user's work.
+                        log::info!("{} cambió durante la sincronización; no se envía a la papelera", rel);
+                        continue;
+                    }
+                    Ok(None) => {
+                        // Already gone locally: nothing to move, just forget the pairing.
+                        manifest.files.remove(&rel);
+                        continue;
+                    }
+                    Err(err) => {
+                        failed_local_trash.insert(rel.clone());
+                        record_error(&app, &rel, err);
+                        continue;
+                    }
+                    Ok(Some(_)) => {}
+                }
                 match move_to_local_trash(v_path, config_dir.as_deref(), &rel, &abs) {
                 Ok(()) => {
                     manifest.files.remove(&rel);
@@ -2452,6 +2523,48 @@ mod tests {
         assert_eq!(ops.len(), 2);
         assert!(matches!(&ops[0], PlannedOp::RemoteTrash { rel, .. } if rel == "deleted.md"));
         assert!(matches!(&ops[1], PlannedOp::Download { rel, .. } if rel == "edited.md"));
+    }
+
+    #[test]
+    fn plan_sync_remembers_local_hash_for_downloads() {
+        let mut local_files = HashMap::new();
+        local_files.insert(
+            "nota.md".to_string(),
+            LocalFile { abs: PathBuf::from("/tmp/nota.md"), hash: "old-hash".to_string(), mtime: 1 },
+        );
+        let mut remote_files = HashMap::new();
+        remote_files.insert("nota.md".to_string(), fake_drive_item("id-1", "nota.md", "remote-hash"));
+        remote_files.insert("nueva.md".to_string(), fake_drive_item("id-2", "nueva.md", "other"));
+
+        let mut manifest = DriveSyncManifest::default();
+        manifest.files.insert(
+            "nota.md".to_string(),
+            ManifestFileEntry { drive_id: "id-1".to_string(), modified_ms: 1, hash: "old-hash".to_string() },
+        );
+
+        let ops = plan_sync(&local_files, &remote_files, &HashSet::new(), &mut manifest);
+        assert!(ops.iter().any(|op| matches!(op,
+            PlannedOp::Download { rel, local_hash: Some(h), .. } if rel == "nota.md" && h == "old-hash")));
+        assert!(ops.iter().any(|op| matches!(op,
+            PlannedOp::Download { rel, local_hash: None, .. } if rel == "nueva.md")));
+    }
+
+    #[test]
+    fn current_local_hash_detects_edits_after_scan() {
+        let dir = std::env::temp_dir().join(format!("urano_test_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("nota.md");
+
+        assert_eq!(current_local_hash(&file).unwrap(), None);
+
+        fs::write(&file, "v1").unwrap();
+        let scanned = current_local_hash(&file).unwrap();
+        assert_eq!(scanned, Some(compute_md5(b"v1")));
+
+        fs::write(&file, "v2 editado durante el sync").unwrap();
+        assert_ne!(current_local_hash(&file).unwrap(), scanned);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }
 

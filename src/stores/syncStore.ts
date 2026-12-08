@@ -92,6 +92,34 @@ const isBrowserOnline = (): boolean =>
 const vaultNameFromPath = (vaultPath: string): string =>
   vaultPath.split(/[/\\]/).filter(Boolean).pop() || 'Urano Vault';
 
+/**
+ * Vault-relative paths (lower-case, `/`-separated) that Rust overwrote with the remote
+ * version during the sync in progress (`drive-sync:log` kind `download`). `null` when no
+ * sync is running.
+ */
+let downloadedDuringSync: Set<string> | null = null;
+
+/** `C:\Vault\notas\a.md` + `C:/Vault` → `notas/a.md` (lower-case), or `null` if outside. */
+const relativeToVault = (vaultPath: string, filePath: string): string | null => {
+  const root = normalizePath(vaultPath).toLowerCase();
+  const file = normalizePath(filePath).toLowerCase();
+  return file.startsWith(`${root}/`) ? file.slice(root.length + 1) : null;
+};
+
+/** Same naming as Rust `conflict_file_name`: `nota.md` → `nota (Conflicto 2026-12-07_19-30).md`. */
+const conflictCopyPath = (filePath: string, date = new Date()): string => {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}_${pad(
+    date.getHours()
+  )}-${pad(date.getMinutes())}`;
+  const slash = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
+  const dot = filePath.lastIndexOf('.');
+  if (dot > slash + 1) {
+    return `${filePath.slice(0, dot)} (Conflicto ${stamp})${filePath.slice(dot)}`;
+  }
+  return `${filePath} (Conflicto ${stamp})`;
+};
+
 const lastSyncedKey = (vaultPath?: string | null): string =>
   vaultPath ? `${LS_LAST_SYNCED}:${normalizePath(vaultPath).toLowerCase()}` : LS_LAST_SYNCED;
 
@@ -414,6 +442,7 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
         }
 
         const configDir = getConfigFolder(useSettingsStore.getState().settings);
+        downloadedDuringSync = new Set();
         const summary = await invoke<SyncSummary>('sync_vault_with_drive', {
           vaultPath,
           vaultName: resolvedVaultName,
@@ -424,6 +453,7 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
         }
         set({ lastSummary: summary, hasPendingChanges: pendingResync !== null });
 
+        let extraConflicts = 0;
         // Refresh FileTree, search index, and open editor whenever Drive modified local files.
         const remoteMutatedLocal =
           summary.downloaded > 0 || summary.conflicts > 0 || (summary.deleted ?? 0) > 0;
@@ -475,13 +505,45 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
                 );
               }
             }
+          } else if (openFile && latestVault.isDirty && !isImagePath(openFile)) {
+            // The open note has unsaved edits and Drive just overwrote it on disk with the
+            // remote version. Saving the editor now would silently erase the remote edits, so
+            // keep the remote version as a "(Conflicto …)" copy and then write the user's
+            // edits back to the original file (same policy as Rust: local wins, remote kept).
+            const rel = relativeToVault(vaultPath, openFile);
+            if (rel && downloadedDuringSync?.has(rel)) {
+              try {
+                const remoteContent = await invoke<string>('read_file', { filePath: openFile });
+                const current = useVaultStore.getState();
+                if (
+                  current.activeFile &&
+                  isSamePath(current.activeFile, openFile) &&
+                  current.fileContent !== remoteContent
+                ) {
+                  const copyPath = conflictCopyPath(openFile);
+                  await invoke('write_file', { filePath: copyPath, content: remoteContent });
+                  await current.saveCurrentFile();
+                  await useVaultStore.getState().refreshTree();
+                  const root = normalizePath(vaultPath);
+                  get().handleBackendLogEvent({
+                    kind: 'conflict',
+                    file: normalizePath(openFile).slice(root.length + 1),
+                    detail: normalizePath(copyPath).slice(root.length + 1),
+                  });
+                  extraConflicts += 1;
+                }
+              } catch (err) {
+                addLog(t('sync.log.syncError', { error: errorText(err) }), 'error');
+              }
+            }
           }
         }
+        const totalConflicts = summary.conflicts + extraConflicts;
         const counts = {
           uploaded: summary.uploaded,
-          downloaded: summary.downloaded,
+          downloaded: summary.downloaded - extraConflicts,
           deleted: summary.deleted ?? 0,
-          conflicts: summary.conflicts,
+          conflicts: totalConflicts,
           errors: summary.errors ?? 0,
         };
         if (summary.errors > 0) {
@@ -489,7 +551,7 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
           set((state) => ({ errorMessage: state.errorMessage ?? summary.message }));
           applyStatus('error');
           addLog(t('sync.log.syncDoneWithErrors', counts), 'warn');
-        } else if (summary.conflicts > 0) {
+        } else if (totalConflicts > 0) {
           applyStatus('conflict');
           addLog(t('sync.log.syncConflicts', counts), 'warn');
         } else {
@@ -509,6 +571,7 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
         addLog(t('sync.log.syncError', { error: message }), 'error');
         return null;
       } finally {
+        downloadedDuringSync = null;
         set({ isSyncing: false, progress: null });
         if (pendingResync) {
           const next = pendingResync;
@@ -607,6 +670,9 @@ if (typeof window !== 'undefined') {
     }
   });
   listen<SyncLogEvent>('drive-sync:log', (event) => {
+    if (downloadedDuringSync && event.payload.kind === 'download' && event.payload.file) {
+      downloadedDuringSync.add(normalizePath(event.payload.file).toLowerCase());
+    }
     useSyncStore.getState().handleBackendLogEvent(event.payload);
   }).catch(() => {
     /* not running inside Tauri (browser dev) */
