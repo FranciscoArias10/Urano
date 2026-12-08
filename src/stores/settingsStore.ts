@@ -702,20 +702,36 @@ function writeLocalSettings(settings: UranoSettings): void {
 }
 
 let vaultWriteTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingVaultWrite: { vaultPath: string; settings: UranoSettings } | null = null;
+
+async function writeVaultSettings(vaultPath: string, settings: UranoSettings): Promise<void> {
+  const configDir = getConfigFolder(settings);
+  const folderPath = `${vaultPath.replace(/[\\/]+$/, '')}/${configDir}`;
+  const filePath = `${folderPath}/settings.json`;
+  await invoke('create_folder', { folderPath }).catch(() => {});
+  await invoke('write_file', { filePath, content: JSON.stringify(settings, null, 2) }).catch((err) => {
+    console.warn(`[Urano] No se pudo guardar ${configDir}/settings.json:`, err);
+  });
+}
 
 function scheduleVaultWrite(vaultPath: string | null, settings: UranoSettings): void {
   if (!vaultPath) return;
   if (vaultWriteTimer) clearTimeout(vaultWriteTimer);
+  pendingVaultWrite = { vaultPath, settings };
   vaultWriteTimer = setTimeout(() => {
-    vaultWriteTimer = null;
-    const configDir = getConfigFolder(settings);
-    const folderPath = `${vaultPath.replace(/[\\/]+$/, '')}/${configDir}`;
-    const filePath = `${folderPath}/settings.json`;
-    invoke('create_folder', { folderPath }).catch(() => {});
-    invoke('write_file', { filePath, content: JSON.stringify(settings, null, 2) }).catch((err) => {
-      console.warn(`[Urano] No se pudo guardar ${configDir}/settings.json:`, err);
-    });
+    void flushSettingsVaultWrite();
   }, 300);
+}
+
+/** Writes any debounced `.urano/settings.json` change right away (before relaunch or exit). */
+export async function flushSettingsVaultWrite(): Promise<void> {
+  if (vaultWriteTimer) {
+    clearTimeout(vaultWriteTimer);
+    vaultWriteTimer = null;
+  }
+  const pending = pendingVaultWrite;
+  pendingVaultWrite = null;
+  if (pending) await writeVaultSettings(pending.vaultPath, pending.settings);
 }
 
 const SNAPSHOTS_STORAGE_KEY = 'urano_file_recovery_snapshots';

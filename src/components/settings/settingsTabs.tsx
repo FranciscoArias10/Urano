@@ -65,8 +65,9 @@ import {
   sanitizeConfigFolderOverride,
 } from '../../stores/settingsStore';
 import { useSyncStore } from '../../stores/syncStore';
-import { useLocaleStore } from '../../stores/localeStore';
-import { getUntranslatedKeys, t as translateRoot } from '../../locales/i18n';
+import { useLocaleStore, useLanguageNeedsRelaunch } from '../../stores/localeStore';
+import { normalizeLanguageCode } from '../../locales/languages';
+import { requestAppRelaunch } from '../../services/relaunchService';
 import { LanguageDropdown } from './LanguageDropdown';
 import { useVaultStore } from '../../stores/vaultStore';
 import { useNoticeStore } from '../common/Notice';
@@ -594,7 +595,9 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
   const t = useT();
   const language = useLocaleStore((s) => s.language);
   const languages = useLocaleStore((s) => s.languages);
-  const setLanguage = useLocaleStore((s) => s.setLanguage);
+  const chooseLanguageForRelaunch = useLocaleStore((s) => s.chooseLanguageForRelaunch);
+  const languageNeedsRelaunch = useLanguageNeedsRelaunch();
+  const [relaunching, setRelaunching] = useState(false);
   const languageAliases = useMemo(
     () => languages.flatMap((l) => [l.name.toLowerCase(), l.nativeName.toLowerCase()]),
     [languages]
@@ -662,6 +665,12 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
             desc: (
               <>
                 {t('general.languageDesc')}
+                {languageNeedsRelaunch && (
+                  <>
+                    <br />
+                    <span className="mod-warning">{t('general.languageRelaunchNeeded')}</span>
+                  </>
+                )}
                 <br />
                 {ctx.onOpenLocalesFolder ? (
                   <SettingLink onClick={ctx.onOpenLocalesFolder}>{t('general.addLanguage')}</SettingLink>
@@ -673,22 +682,36 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
             descText: `${t('general.languageDesc')} ${t('general.addLanguage')}`,
             aliases: ['idioma', 'language', 'english', 'español', 'spanish', ...languageAliases],
             control: (
+              <>
+              {languageNeedsRelaunch && (
+                <SettingButton
+                  cta
+                  loading={relaunching}
+                  onClick={async () => {
+                    setRelaunching(true);
+                    try {
+                      await requestAppRelaunch();
+                    } catch (err) {
+                      console.error('[Urano] No se pudo reiniciar:', err);
+                      showNotice(t('general.relaunchFailed'), 4000, 'error');
+                      setRelaunching(false);
+                    }
+                  }}
+                >
+                  {t('general.relaunch')}
+                </SettingButton>
+              )}
               <LanguageDropdown
-                value={language}
+                value={normalizeLanguageCode(settings.language)}
                 languages={languages}
                 ariaLabel={t('general.language')}
                 onOpen={() => {
                   const v = useVaultStore.getState().activeVault;
                   if (v) void useLocaleStore.getState().loadVaultLocales(v);
                 }}
-                onChange={async (code) => {
-                  await setLanguage(code);
-                  const missing = getUntranslatedKeys().length;
-                  if (missing > 0) {
-                    showNotice(translateRoot('i18n.missingKeys', { count: missing }), 4000, 'info');
-                  }
-                }}
+                onChange={(code) => chooseLanguageForRelaunch(code)}
               />
+              </>
             ),
           },
           {
