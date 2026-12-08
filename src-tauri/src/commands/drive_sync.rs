@@ -65,10 +65,21 @@ pub struct DriveSyncManifest {
     pub remote_folder_id: String,
     pub last_synced_at: i64,
     pub files: HashMap<String, ManifestFileEntry>,
+    /// Drive Changes API cursor: the next pass only asks for what changed after it.
+    #[serde(default)]
+    pub changes_page_token: Option<String>,
+    /// Every Drive item (files and folders) under the vault folder, keyed by Drive id, as of
+    /// `changes_page_token`. Rebuilt into vault-relative paths on each pass.
+    #[serde(default)]
+    pub remote_index: HashMap<String, DriveItem>,
+    /// Unix time of the last full listing of the Drive folder (safety net, see
+    /// `FULL_RESCAN_INTERVAL_SECS`).
+    #[serde(default)]
+    pub last_full_scan_at: i64,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
-struct DriveItem {
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub struct DriveItem {
     pub id: String,
     pub name: String,
     #[serde(rename = "mimeType")]
@@ -880,52 +891,195 @@ async fn list_folder_children(
     Ok(all_items)
 }
 
-/// Walks a Drive folder recursively. Files land in `result_map` keyed by their vault-relative
-/// path; every folder found lands in `folder_map` (`"notes/2026" → id`) so the uploader can
-/// reuse existing folders instead of querying Drive for each one.
-async fn list_all_remote_items_recursive(
+/* ----------------------------------------------------------------------------
+   Incremental remote listing (Drive Changes API)
+   ---------------------------------------------------------------------------- */
+
+const DRIVE_FOLDER_MIME: &str = "application/vnd.google-apps.folder";
+const DRIVE_ITEM_FIELDS: &str = "id,name,mimeType,md5Checksum,modifiedTime,trashed,parents";
+/// Even with the Changes API, list the whole Drive folder at least once a day so any
+/// missed change is corrected.
+const FULL_RESCAN_INTERVAL_SECS: i64 = 24 * 60 * 60;
+
+#[derive(Debug, Deserialize)]
+struct DriveChange {
+    #[serde(rename = "fileId")]
+    file_id: String,
+    removed: Option<bool>,
+    file: Option<DriveItem>,
+}
+
+/// Cursor for "everything that changes from now on". Taken before a full listing so no
+/// change made during the listing is lost.
+async fn get_start_page_token(client: &reqwest::Client, token: &str) -> Result<String, String> {
+    let resp = client
+        .get("https://www.googleapis.com/drive/v3/changes/startPageToken")
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| format!("Error pidiendo el cursor de cambios de Google Drive: {}", e))?;
+    if !resp.status().is_success() {
+        return Err(response_error("Error pidiendo el cursor de cambios de Google Drive", resp).await);
+    }
+    #[derive(Deserialize)]
+    struct StartToken {
+        #[serde(rename = "startPageToken")]
+        start_page_token: String,
+    }
+    let data: StartToken = resp
+        .json()
+        .await
+        .map_err(|e| format!("Error leyendo el cursor de cambios de Google Drive: {}", e))?;
+    Ok(data.start_page_token)
+}
+
+/// Every change since `page_token`, plus the cursor to use next time.
+async fn list_changes_since(
+    client: &reqwest::Client,
+    token: &str,
+    page_token: &str,
+) -> Result<(Vec<DriveChange>, String), String> {
+    let mut changes = Vec::new();
+    let mut current = page_token.to_string();
+    loop {
+        let url = format!(
+            "https://www.googleapis.com/drive/v3/changes?pageToken={}&pageSize=1000&spaces=drive&includeRemoved=true&fields=nextPageToken,newStartPageToken,changes(fileId,removed,file({}))",
+            urlencoding::encode(&current),
+            DRIVE_ITEM_FIELDS
+        );
+        let resp = client
+            .get(&url)
+            .bearer_auth(token)
+            .send()
+            .await
+            .map_err(|e| format!("Error pidiendo los cambios de Google Drive: {}", e))?;
+        if !resp.status().is_success() {
+            return Err(response_error("Error pidiendo los cambios de Google Drive", resp).await);
+        }
+        #[derive(Deserialize)]
+        struct ChangesPage {
+            changes: Option<Vec<DriveChange>>,
+            #[serde(rename = "nextPageToken")]
+            next_page_token: Option<String>,
+            #[serde(rename = "newStartPageToken")]
+            new_start_page_token: Option<String>,
+        }
+        let page: ChangesPage = resp
+            .json()
+            .await
+            .map_err(|e| format!("Error leyendo los cambios de Google Drive: {}", e))?;
+        changes.extend(page.changes.unwrap_or_default());
+        match (page.next_page_token, page.new_start_page_token) {
+            (Some(next), _) => current = next,
+            (None, Some(new_start)) => return Ok((changes, new_start)),
+            (None, None) => return Err("Google Drive no devolvió el siguiente cursor de cambios".to_string()),
+        }
+    }
+}
+
+/// Applies Drive changes to the index. Removed or trashed items leave it; anything else is
+/// inserted or replaced (renames and moves included). Items outside the vault folder are
+/// kept too and simply never resolve to a path in `build_remote_maps`.
+fn apply_drive_changes(index: &mut HashMap<String, DriveItem>, changes: Vec<DriveChange>) {
+    for change in changes {
+        match change.file {
+            Some(file) if change.removed != Some(true) && file.trashed != Some(true) => {
+                index.insert(file.id.clone(), file);
+            }
+            _ => {
+                index.remove(&change.file_id);
+            }
+        }
+    }
+}
+
+/// Lists the whole Drive folder into `index` (files and folders, keyed by id).
+async fn collect_remote_index_recursive(
     client: &reqwest::Client,
     token: &str,
     folder_id: &str,
-    current_rel_prefix: &str,
-    result_map: &mut HashMap<String, DriveItem>,
-    folder_map: &mut HashMap<String, String>,
+    index: &mut HashMap<String, DriveItem>,
 ) -> Result<(), String> {
-    let children = list_folder_children(client, token, folder_id).await?;
-    for child in children {
-        let Some(safe_name) = sanitize_remote_segment(&child.name) else {
-            log::warn!("Nombre remoto inseguro omitido en Drive: {:?}", child.name);
-            continue;
-        };
-        let child_rel_path = if current_rel_prefix.is_empty() {
-            safe_name
-        } else {
-            format!("{}/{}", current_rel_prefix, safe_name)
-        };
-
-        if should_ignore_rel_path(&child_rel_path) {
-            continue;
-        }
-
-        if child.mime_type == "application/vnd.google-apps.folder" {
-            folder_map.insert(child_rel_path.clone(), child.id.clone());
-            Box::pin(list_all_remote_items_recursive(
-                client,
-                token,
-                &child.id,
-                &child_rel_path,
-                result_map,
-                folder_map,
-            ))
-            .await?;
-        } else if child.mime_type.starts_with("application/vnd.google-apps.") {
-            // Native Google Docs/Sheets/Shortcuts have no raw `alt=media` binary stream.
-            continue;
-        } else {
-            result_map.insert(child_rel_path, child);
+    let mut pending = vec![folder_id.to_string()];
+    while let Some(parent) = pending.pop() {
+        for child in list_folder_children(client, token, &parent).await? {
+            if child.mime_type == DRIVE_FOLDER_MIME {
+                let lower = child.name.to_lowercase();
+                // Never synced (see `should_ignore_rel_path`): don't walk them.
+                if lower != ".git" && lower != "node_modules" {
+                    pending.push(child.id.clone());
+                }
+            }
+            index.insert(child.id.clone(), child);
         }
     }
     Ok(())
+}
+
+/// Turns the id-keyed index into what the planner needs: files by vault-relative path and
+/// folder ids by vault-relative path. Unsafe names, ignored
+/// paths (and everything under them) and native Google Docs are skipped.
+fn build_remote_maps(
+    index: &HashMap<String, DriveItem>,
+    root_id: &str,
+) -> (HashMap<String, DriveItem>, HashMap<String, String>) {
+    fn resolve(
+        id: &str,
+        index: &HashMap<String, DriveItem>,
+        root_id: &str,
+        memo: &mut HashMap<String, Option<String>>,
+        depth: usize,
+    ) -> Option<String> {
+        if let Some(known) = memo.get(id) {
+            return known.clone();
+        }
+        // Depth guard against parent cycles in a corrupt index.
+        if depth > 256 {
+            return None;
+        }
+        let item = index.get(id)?;
+        let parent = item.parents.as_ref()?.first()?;
+        let name = sanitize_remote_segment(&item.name)?;
+        let path = if parent == root_id {
+            Some(name)
+        } else {
+            let parent_item = index.get(parent.as_str())?;
+            if parent_item.mime_type != DRIVE_FOLDER_MIME {
+                None
+            } else {
+                resolve(parent, index, root_id, memo, depth + 1).map(|p| format!("{}/{}", p, name))
+            }
+        };
+        let path = path.filter(|p| !should_ignore_rel_path(p));
+        memo.insert(id.to_string(), path.clone());
+        path
+    }
+
+    let mut memo: HashMap<String, Option<String>> = HashMap::new();
+    let mut files: HashMap<String, DriveItem> = HashMap::new();
+    let mut folders: HashMap<String, String> = HashMap::new();
+
+    let mut ids: Vec<&String> = index.keys().collect();
+    ids.sort();
+    for id in ids {
+        let Some(rel) = resolve(id, index, root_id, &mut memo, 0) else { continue };
+        let item = &index[id];
+        if item.mime_type == DRIVE_FOLDER_MIME {
+            folders.entry(rel).or_insert_with(|| item.id.clone());
+        } else if item.mime_type.starts_with("application/vnd.google-apps.") {
+            continue;
+        } else {
+            // Same name twice in one folder: keep the most recently modified copy.
+            let keep = match files.get(&rel) {
+                Some(existing) => item.modified_time > existing.modified_time,
+                None => true,
+            };
+            if keep {
+                files.insert(rel, item.clone());
+            }
+        }
+    }
+    (files, folders)
 }
 
 const UPLOAD_FIELDS: &str = "fields=id,name,mimeType,md5Checksum,modifiedTime";
@@ -1858,6 +2012,8 @@ async fn sync_vault_with_drive_impl(
     if manifest.remote_folder_id != vault_remote_id {
         // Linked to a different Drive folder (renamed vault / first sync): forget old ids.
         manifest.files.clear();
+        manifest.remote_index.clear();
+        manifest.changes_page_token = None;
     }
     manifest.vault_name = vault_name.clone();
     manifest.remote_folder_id = vault_remote_id.clone();
@@ -1865,17 +2021,36 @@ async fn sync_vault_with_drive_impl(
     // 3. Scan both sides
     let (local_files, local_dirs, unreadable_files) = scan_local_vault(v_path, config_dir.as_deref());
 
-    let mut remote_files: HashMap<String, DriveItem> = HashMap::new();
-    let mut folder_cache: HashMap<String, String> = HashMap::new();
-    list_all_remote_items_recursive(
-        &client,
-        &token,
-        &vault_remote_id,
-        "",
-        &mut remote_files,
-        &mut folder_cache,
-    )
-    .await?;
+    // Remote side: only what changed since the last pass (Changes API) when possible,
+    // otherwise a full listing of the Drive folder.
+    let now_ts = Utc::now().timestamp();
+    let mut remote_index = std::mem::take(&mut manifest.remote_index);
+    let mut incremental = false;
+    if let Some(page_token) = manifest.changes_page_token.clone() {
+        if !remote_index.is_empty() && now_ts - manifest.last_full_scan_at < FULL_RESCAN_INTERVAL_SECS {
+            match list_changes_since(&client, &token, &page_token).await {
+                Ok((changes, next_token)) => {
+                    apply_drive_changes(&mut remote_index, changes);
+                    manifest.changes_page_token = Some(next_token);
+                    incremental = true;
+                }
+                Err(err) if is_auth_error(&err) => return Err(err),
+                Err(err) => {
+                    // Expired cursor, quota hiccup…: fall back to a full listing.
+                    log::warn!("Cambios incrementales de Drive no disponibles: {}", err);
+                }
+            }
+        }
+    }
+    if !incremental {
+        let start_token = get_start_page_token(&client, &token).await?;
+        remote_index.clear();
+        collect_remote_index_recursive(&client, &token, &vault_remote_id, &mut remote_index).await?;
+        manifest.changes_page_token = Some(start_token);
+        manifest.last_full_scan_at = now_ts;
+    }
+    let (remote_files, mut folder_cache) = build_remote_maps(&remote_index, &vault_remote_id);
+    manifest.remote_index = remote_index;
     folder_cache.insert(String::new(), vault_remote_id.clone());
 
     // Plan
@@ -2263,17 +2438,10 @@ async fn download_remote_vault_impl(
     fs::create_dir_all(dest_dir).map_err(|e| e.to_string())?;
     emit_progress(app, "scan", 0, 0, None);
 
-    let mut remote_files: HashMap<String, DriveItem> = HashMap::new();
-    let mut remote_folders: HashMap<String, String> = HashMap::new();
-    list_all_remote_items_recursive(
-        &client,
-        &token,
-        &remote_folder_id,
-        "",
-        &mut remote_files,
-        &mut remote_folders,
-    )
-    .await?;
+    let start_token = get_start_page_token(&client, &token).await?;
+    let mut remote_index: HashMap<String, DriveItem> = HashMap::new();
+    collect_remote_index_recursive(&client, &token, &remote_folder_id, &mut remote_index).await?;
+    let (remote_files, remote_folders) = build_remote_maps(&remote_index, &remote_folder_id);
 
     for dir_rel in remote_folders.keys() {
         if let Ok(safe_dir) = safe_vault_join(dest_dir, dir_rel) {
@@ -2294,6 +2462,9 @@ async fn download_remote_vault_impl(
         remote_folder_id,
         last_synced_at: Utc::now().timestamp(),
         files: HashMap::new(),
+        changes_page_token: Some(start_token),
+        remote_index,
+        last_full_scan_at: Utc::now().timestamp(),
     };
 
     let total = remote_files.len();
@@ -2417,6 +2588,97 @@ mod tests {
             trashed: Some(false),
             parents: None,
         }
+    }
+
+    fn item(id: &str, name: &str, parent: &str, mime: &str, md5: Option<&str>) -> DriveItem {
+        DriveItem {
+            id: id.to_string(),
+            name: name.to_string(),
+            mime_type: mime.to_string(),
+            md5_checksum: md5.map(str::to_string),
+            modified_time: Some("2026-01-01T00:00:00Z".to_string()),
+            trashed: Some(false),
+            parents: Some(vec![parent.to_string()]),
+        }
+    }
+
+    fn change(file: Option<DriveItem>, id: &str, removed: bool) -> DriveChange {
+        DriveChange { file_id: id.to_string(), removed: Some(removed), file }
+    }
+
+    fn sample_index() -> HashMap<String, DriveItem> {
+        let mut index = HashMap::new();
+        for it in [
+            item("f-notes", "notes", "ROOT", DRIVE_FOLDER_MIME, None),
+            item("f-2026", "2026", "f-notes", DRIVE_FOLDER_MIME, None),
+            item("a", "a.md", "ROOT", "text/markdown", Some("h-a")),
+            item("b", "b.md", "f-2026", "text/markdown", Some("h-b")),
+            item("doc", "Doc", "ROOT", "application/vnd.google-apps.document", None),
+            item("git", ".git", "ROOT", DRIVE_FOLDER_MIME, None),
+            item("cfg", "config", "git", "text/plain", Some("h-cfg")),
+            item("elsewhere", "x.md", "OTHER-FOLDER", "text/markdown", Some("h-x")),
+        ] {
+            index.insert(it.id.clone(), it);
+        }
+        index
+    }
+
+    #[test]
+    fn build_remote_maps_resolves_nested_paths_and_skips_ignored() {
+        let (files, folders) = build_remote_maps(&sample_index(), "ROOT");
+        let mut paths: Vec<_> = files.keys().cloned().collect();
+        paths.sort();
+        assert_eq!(paths, vec!["a.md".to_string(), "notes/2026/b.md".to_string()]);
+        assert_eq!(folders.get("notes").map(String::as_str), Some("f-notes"));
+        assert_eq!(folders.get("notes/2026").map(String::as_str), Some("f-2026"));
+        assert!(!folders.contains_key(".git"));
+    }
+
+    #[test]
+    fn apply_drive_changes_handles_edit_rename_trash_and_new_files() {
+        let mut index = sample_index();
+        let mut edited = item("a", "a.md", "ROOT", "text/markdown", Some("h-a2"));
+        edited.modified_time = Some("2026-02-01T00:00:00Z".to_string());
+        let renamed_folder = item("f-notes", "diario", "ROOT", DRIVE_FOLDER_MIME, None);
+        let mut trashed = item("b", "b.md", "f-2026", "text/markdown", Some("h-b"));
+        trashed.trashed = Some(true);
+        let created = item("c", "c.md", "f-notes", "text/markdown", Some("h-c"));
+
+        apply_drive_changes(
+            &mut index,
+            vec![
+                change(Some(edited), "a", false),
+                change(Some(renamed_folder), "f-notes", false),
+                change(Some(trashed), "b", false),
+                change(Some(created), "c", false),
+                change(None, "doc", true),
+            ],
+        );
+
+        let (files, folders) = build_remote_maps(&index, "ROOT");
+        assert_eq!(files["a.md"].md5_checksum.as_deref(), Some("h-a2"));
+        assert!(files.contains_key("diario/c.md"));
+        assert!(!files.contains_key("notes/2026/b.md"));
+        assert!(!files.keys().any(|p| p.starts_with("notes/")));
+        assert_eq!(folders.get("diario/2026").map(String::as_str), Some("f-2026"));
+        assert!(!index.contains_key("doc"));
+    }
+
+    #[test]
+    fn trashed_folder_hides_its_children() {
+        let mut index = sample_index();
+        apply_drive_changes(&mut index, vec![change(None, "f-notes", true)]);
+        let (files, folders) = build_remote_maps(&index, "ROOT");
+        assert!(files.keys().all(|p| !p.starts_with("notes/")));
+        assert!(!folders.contains_key("notes/2026"));
+    }
+
+    #[test]
+    fn manifest_without_change_fields_still_loads() {
+        let old = r#"{"vault_name":"v","remote_folder_id":"R","last_synced_at":1,"files":{}}"#;
+        let m: DriveSyncManifest = serde_json::from_str(old).unwrap();
+        assert!(m.changes_page_token.is_none());
+        assert!(m.remote_index.is_empty());
     }
 
     #[test]
