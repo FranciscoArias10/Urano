@@ -1,3 +1,4 @@
+use crate::services::token_store;
 use crate::services::vault::VaultService;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::Utc;
@@ -26,15 +27,8 @@ pub struct GoogleUserProfile {
     pub picture: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct StoredTokens {
-    pub access_token: String,
-    pub refresh_token: Option<String>,
-    pub expires_at: i64,
-    pub client_id: String,
-    pub client_secret: String,
-    pub user: Option<GoogleUserProfile>,
-}
+/// Google session. Secrets are kept in the OS credential store (see `token_store`).
+pub type StoredTokens = token_store::AuthFile<GoogleUserProfile>;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct RemoteVaultInfo {
@@ -632,26 +626,21 @@ async fn ensure_valid_token_impl(app: &AppHandle, force_refresh: bool) -> Result
         if let Ok(content) = fs::read_to_string(&legacy_path) {
             if serde_json::from_str::<StoredTokens>(&content).is_ok() {
                 let _ = fs::write(&auth_path, content);
+                let _ = fs::remove_file(&legacy_path);
             }
         }
     }
 
-    if !auth_path.exists() {
-        let err = "No se ha iniciado sesión en Google Drive".to_string();
-        eprintln!("[Drive Sync Error] {}", err);
-        return Err(err);
-    }
-
-    let data = fs::read_to_string(&auth_path).map_err(|e| {
-        let err = format!("No se pudo leer el archivo de sesión de Google: {}", e);
-        eprintln!("[Drive Sync Error] {}", err);
-        err
-    })?;
-    let mut stored: StoredTokens = serde_json::from_str(&data).map_err(|e| {
-        let err = format!("El archivo de sesión de Google está corrupto: {}", e);
-        eprintln!("[Drive Sync Error] {}", err);
-        err
-    })?;
+    let mut stored: StoredTokens = token_store::load(&auth_path)
+        .map_err(|err| {
+            eprintln!("[Drive Sync Error] {}", err);
+            err
+        })?
+        .ok_or_else(|| {
+            let err = "No se ha iniciado sesión en Google Drive".to_string();
+            eprintln!("[Drive Sync Error] {}", err);
+            err
+        })?;
 
     let now = Utc::now().timestamp();
     if !force_refresh && now < stored.expires_at - 60 {
@@ -717,10 +706,7 @@ async fn ensure_valid_token_impl(app: &AppHandle, force_refresh: bool) -> Result
     stored.access_token = ref_data.access_token.clone();
     stored.expires_at = now + ref_data.expires_in;
 
-    let _ = fs::write(
-        &auth_path,
-        serde_json::to_string_pretty(&stored).unwrap_or_default(),
-    );
+    let _ = token_store::save(&auth_path, &stored);
 
     Ok(stored.access_token)
 }
@@ -1391,14 +1377,11 @@ pub async fn google_oauth_login(app: AppHandle) -> Result<GoogleUserProfile, Str
         client_id,
         client_secret,
         user: Some(profile.clone()),
+        in_keyring: false,
     };
 
     let auth_path = get_auth_file_path(&app);
-    fs::write(
-        &auth_path,
-        serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| format!("No se pudo guardar la sesión de Google: {}", e))?;
+    token_store::save(&auth_path, &stored)?;
 
     Ok(profile)
 }
@@ -1406,6 +1389,7 @@ pub async fn google_oauth_login(app: AppHandle) -> Result<GoogleUserProfile, Str
 #[tauri::command]
 pub async fn google_check_auth(app: AppHandle) -> Result<Option<GoogleUserProfile>, String> {
     let auth_path = get_auth_file_path(&app);
+    // Profile only: read the metadata file without touching the credential store.
     let cached_user = fs::read_to_string(&auth_path)
         .ok()
         .and_then(|c| serde_json::from_str::<StoredTokens>(&c).ok())
@@ -1461,10 +1445,7 @@ pub async fn google_check_auth(app: AppHandle) -> Result<Option<GoogleUserProfil
 
 #[tauri::command]
 pub async fn google_logout(app: AppHandle) -> Result<(), String> {
-    let auth_path = get_auth_file_path(&app);
-    if auth_path.exists() {
-        let _ = fs::remove_file(auth_path);
-    }
+    token_store::delete(&get_auth_file_path(&app));
     let legacy_path = get_legacy_tokens_path();
     if legacy_path.exists() {
         let _ = fs::remove_file(legacy_path);

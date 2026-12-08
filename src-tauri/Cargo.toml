@@ -38,6 +38,9 @@ urlencoding = "2.1"
 arboard = "3.7.0"
 image = "0.25.10"
 spellbook = "0.4.2"
+# OS credential store for Google OAuth tokens (Windows Credential Manager, macOS Keychain,
+# Secret Service on Linux via pure-Rust zbus, so no libdbus is needed).
+keyring = { version = "3", features = ["apple-native", "windows-native", "async-secret-service", "async-io", "crypto-rust"] }
 
 # GTK is already linked by Tauri on Linux; used to read clipboard images as raw PNG.
 [target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
