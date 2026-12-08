@@ -9,7 +9,6 @@ import {
 import { useSyncStore } from './stores/syncStore';
 import { TabBar, TabItem } from './components/tabs/TabBar';
 import { ViewHeader, ViewMode } from './components/layout/ViewHeader';
-import { FileTree } from './components/vault/FileTree';
 import { Editor, getActiveEditorView } from './components/editor/Editor';
 import { EditorErrorBoundary } from './components/editor/EditorErrorBoundary';
 import { GraphView } from './components/graph/GraphView';
@@ -31,10 +30,7 @@ import {
 } from './components/noteComposer/NoteComposerModal';
 import { FileRecoveryModal } from './components/recovery/FileRecoveryModal';
 import { UpdateLinksModal } from './components/common/UpdateLinksModal';
-import { GlobalSearchPanel } from './components/search/GlobalSearchPanel';
-import { BookmarksPanel } from './components/bookmarks/BookmarksPanel';
 import { URANO_REVEAL_FOLDER_EVENT } from './utils/bookmarksUtils';
-import { Tooltip } from './components/common/Tooltip';
 import { BacklinksPanel } from './components/backlinks/BacklinksPanel';
 import { CommandPalette, CommandItem } from './components/palette/CommandPalette';
 import { StatusBar } from './components/layout/StatusBar';
@@ -50,6 +46,7 @@ import { useLocaleStore, useT } from './stores/localeStore';
 import { UranoLogo } from './components/common/UranoLogo';
 import { WindowControls } from './components/layout/WindowControls';
 import { Ribbon } from './components/layout/Ribbon';
+import { LeftSidebar } from './components/layout/LeftSidebar';
 import { NoticeContainer, useNoticeStore } from './components/common/Notice';
 import { VaultManagerModal } from './components/vault/VaultManagerModal';
 import { VaultSwitcherPopover } from './components/vault/VaultSwitcherPopover';
@@ -57,12 +54,6 @@ import { PagePreviewPopover } from './components/preview/PagePreviewPopover';
 import { ProgressBarScreen } from './components/common/ProgressBarScreen';
 import {
   Search,
-  Settings,
-  PanelLeftClose,
-  ChevronDown,
-  HelpCircle,
-  Folder,
-  Bookmark,
   SquarePen,
   Table,
   LayoutGrid,
@@ -796,123 +787,21 @@ const MainApp: React.FC = () => {
             Section A: Fila Superior del Panel Izquierdo (4 botones)
             ======================================================== */}
         {showLeftSidebar && (
-          <aside className="w-64 bg-urano-sidebar border-r border-urano-border flex flex-col shrink-0">
-            {/* A. Fila Superior del Panel Izquierdo (4 botones) */}
-            <div className="h-10 px-2.5 border-b border-urano-border flex items-center justify-between bg-urano-sidebar shrink-0">
-              {/* 1. Botón "Toggle Left Sidebar" */}
-              <Tooltip content={t('app.ribbon.hideSidebar')} position="bottom">
-                <button
-                  onClick={() => setShowLeftSidebar(false)}
-                  className="clickable-icon nav-action-button p-1 rounded"
-                  aria-label={t('app.ribbon.hideSidebar')}
-                >
-                  <PanelLeftClose size={17} />
-                </button>
-              </Tooltip>
-
-              {/* 2. Las 3 pestañas superiores del panel lateral */}
-              <div className="flex items-center gap-1">
-                {/* Archivos */}
-                {corePlugins['file-explorer'] && (
-                  <Tooltip content={t('app.sidebar.files')} position="bottom">
-                    <button
-                      onClick={() => setSidebarTab('files')}
-                      className={`clickable-icon nav-action-button p-1 rounded ${
-                        sidebarTab === 'files' ? 'is-active' : ''
-                      }`}
-                      aria-label={t('app.sidebar.files')}
-                    >
-                      <Folder size={17} />
-                    </button>
-                  </Tooltip>
-                )}
-
-                {/* Buscar */}
-                {corePlugins['global-search'] && (
-                  <Tooltip content={t('app.sidebar.search')} position="bottom">
-                    <button
-                      onClick={() => setSidebarTab('search')}
-                      className={`clickable-icon nav-action-button p-1 rounded ${
-                        sidebarTab === 'search' ? 'is-active' : ''
-                      }`}
-                      aria-label={t('app.sidebar.search')}
-                    >
-                      <Search size={17} />
-                    </button>
-                  </Tooltip>
-                )}
-
-                {/* Marcadores / Bookmarks */}
-                {corePlugins.bookmarks && (
-                  <Tooltip content={t('app.sidebar.bookmarks')} position="bottom">
-                    <button
-                      onClick={() => setSidebarTab('bookmarks')}
-                      className={`clickable-icon nav-action-button p-1 rounded ${
-                        sidebarTab === 'bookmarks' ? 'is-active' : ''
-                      }`}
-                      aria-label={t('app.sidebar.bookmarks')}
-                    >
-                      <Bookmark size={17} />
-                    </button>
-                  </Tooltip>
-                )}
-              </div>
-            </div>
-
-            {/* Panel View Content */}
-            <div className="flex-1 overflow-hidden flex flex-col min-h-0">
-              {sidebarTab === 'files' && corePlugins['file-explorer'] && (
-                <div className="flex-1 overflow-y-auto">
-                  <FileTree items={fileTree} onOpenInNewTab={handleOpenInNewTab} onOpenFile={handleOpenFile} />
-                </div>
-              )}
-              {sidebarTab === 'search' && corePlugins['global-search'] && (
-                <div className="flex-1 overflow-hidden">
-                  <GlobalSearchPanel onOpenFile={handleOpenFile} />
-                </div>
-              )}
-              {sidebarTab === 'bookmarks' && corePlugins.bookmarks && (
-                <div className="flex-1 overflow-hidden">
-                  <BookmarksPanel
-                    onOpenFile={handleOpenFile}
-                    onOpenInNewTab={handleOpenInNewTab}
-                    onRevealFolder={handleRevealInExplorer}
-                    onOpenSearch={handleOpenBookmarkedSearch}
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Urano Bottom Vault Switcher (⌄ prueba) & Action Icons (? y ⚙) */}
-            <div className="p-2 border-t border-urano-border bg-urano-sidebar flex items-center justify-between text-xs text-urano-muted shrink-0">
-              <button
-                onClick={handleVaultSwitcherClick}
-                className="flex items-center gap-1.5 px-2 py-1 rounded hover:bg-urano-hover hover:text-urano-text text-urano-text font-medium max-w-[145px] truncate transition-colors text-left"
-                title={t('app.sidebar.vaultSwitcher')}
-              >
-                <ChevronDown size={14} className="text-orange-500 shrink-0" />
-                <span className="truncate">{vaultName || t('app.vaultMenu.defaultVaultName')}</span>
-              </button>
-
-              <div className="flex items-center gap-0.5 text-urano-muted">
-                <button
-                  onClick={handleHelpClick}
-                  title={t('app.sidebar.help')}
-                  className="p-1.5 hover:text-urano-text hover:bg-urano-hover rounded transition-colors"
-                >
-                  <HelpCircle size={15} />
-                </button>
-                <button
-                  onClick={() => openSettings()}
-                  title={t('app.sidebar.settingsTitle')}
-                  aria-label={t('app.ribbon.settings')}
-                  className="p-1.5 hover:text-urano-text hover:bg-urano-hover rounded transition-colors"
-                >
-                  <Settings size={15} />
-                </button>
-              </div>
-            </div>
-          </aside>
+          <LeftSidebar
+            corePlugins={corePlugins}
+            sidebarTab={sidebarTab}
+            onSelectTab={setSidebarTab}
+            onHide={() => setShowLeftSidebar(false)}
+            fileTree={fileTree}
+            vaultName={vaultName}
+            onOpenFile={handleOpenFile}
+            onOpenInNewTab={handleOpenInNewTab}
+            onRevealFolder={handleRevealInExplorer}
+            onOpenSearch={handleOpenBookmarkedSearch}
+            onVaultSwitcherClick={handleVaultSwitcherClick}
+            onHelpClick={handleHelpClick}
+            onOpenSettings={() => openSettings()}
+          />
         )}
 
         {/* ========================================================
