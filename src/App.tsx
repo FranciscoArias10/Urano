@@ -62,10 +62,8 @@ import { SyncConfigModal } from './components/sync/SyncConfigModal';
 import { SyncLogsModal } from './components/sync/SyncLogsModal';
 import { SettingsModal } from './components/settings/SettingsModal';
 import { SettingsWindow } from './components/settings/SettingsWindow';
-import { checkUranoUpdates } from './components/settings/settingsTabs';
 import {
   getConfigFolder,
-  translate as translateSettings,
   useSettingsStore,
   URANO_ACCENT,
 } from './stores/settingsStore';
@@ -114,6 +112,7 @@ import { useDriveAutoSync, useFileRecoveryTicker } from './app/useBackgroundTask
 import { useTabPersistence } from './app/useTabPersistence';
 import { useMainWindowLifecycle } from './app/useMainWindowLifecycle';
 import { useTabFileEvents } from './app/useTabFileEvents';
+import { useStartupTasks } from './app/useStartupTasks';
 
 const isSettingsWindow =
   typeof window !== 'undefined' &&
@@ -244,20 +243,16 @@ const MainApp: React.FC = () => {
     closeActiveFile,
   } = useVaultStore();
 
-  const { checkAuthStatus, triggerSync, isSyncing } = useSyncStore();
+  const { triggerSync, isSyncing } = useSyncStore();
   const { showNotice } = useNoticeStore();
   const t = useT();
 
-  const [isStartupLoading, setIsStartupLoading] = useState(true);
-  const [isStartupFading, setIsStartupFading] = useState(false);
-  const [startupMessage, setStartupMessage] = useState<string>(() => t('startUp.loadingVault') || 'Cargando bóveda...');
 
   // Settings (Urano-style modal, Ctrl+, / ⚙) — persisted in localStorage + .urano/settings.json
   const settings = useSettingsStore((s) => s.settings);
   const openSettings = useSettingsStore((s) => s.openSettings);
   const toggleSettings = useSettingsStore((s) => s.toggleSettings);
   const loadSettingsFromVault = useSettingsStore((s) => s.loadFromVault);
-  const markStartupComplete = useSettingsStore((s) => s.markStartupComplete);
   const corePlugins = settings.corePlugins;
 
   // Vault Switcher popover & VaultManagerModal
@@ -425,147 +420,7 @@ const MainApp: React.FC = () => {
   }, [settings.windowFrameStyle]);
 
   // On mount: restore previous vault, Google auth status, and optional CLI / URI callbacks
-  useEffect(() => {
-    checkAuthStatus();
-
-    const completeStartupTiming = () => {
-      markStartupComplete();
-      const ms = useSettingsStore.getState().startupMs;
-      if (ms !== null && ms > 1500 && useSettingsStore.getState().settings.slowStartupCheck) {
-        useNoticeStore
-          .getState()
-          .showNotice(translateSettings('general.startupTime', { ms }), 5000, 'warning');
-      }
-      if (useSettingsStore.getState().settings.autoUpdate) {
-        void checkUranoUpdates().then((res) => {
-          if (res.status === 'update-available' && res.latestVersion) {
-            useNoticeStore
-              .getState()
-              .showNotice(
-                translateSettings('general.updateAvailable', { version: res.latestVersion }),
-                5000,
-                'info'
-              );
-          }
-        });
-      }
-    };
-
-    const dispatchUranoUri = async (rawUri: string) => {
-      if (!useSettingsStore.getState().settings.allowUriCallbacks) return;
-      let parsed: URL;
-      try {
-        parsed = new URL(rawUri);
-      } catch {
-        return;
-      }
-      if (parsed.protocol.toLowerCase() !== 'urano:') return;
-
-      const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, '')).toLowerCase();
-      const vaultParam = parsed.searchParams.get('vault')?.trim();
-      const fileParam = (parsed.searchParams.get('file') || parsed.searchParams.get('name'))?.trim();
-      const contentParam = parsed.searchParams.get('content');
-
-      let st = useVaultStore.getState();
-      if (vaultParam) {
-        const matched = st.recentVaults.find(
-          (v) =>
-            isSamePath(v.path, vaultParam) ||
-            v.name.toLowerCase() === vaultParam.toLowerCase()
-        );
-        const targetVaultPath = matched?.path ?? (vaultParam.includes('/') || vaultParam.includes('\\') ? vaultParam : null);
-        if (targetVaultPath && (!st.activeVault || !isSamePath(st.activeVault, targetVaultPath))) {
-          await st.setVault(targetVaultPath);
-          st = useVaultStore.getState();
-        }
-      }
-
-      if (!st.activeVault || !fileParam) return;
-      if (
-        !validateVaultRelativePath(fileParam, {
-          baseDir: st.activeVault,
-          allowExistingTarget: true,
-        }).valid
-      ) {
-        return;
-      }
-
-      if (action === 'open') {
-        const resolved = resolveVaultLinkTarget(fileParam, st.fileTree, st.activeVault);
-        if (resolved) {
-          await st.selectFile(resolved);
-        }
-      } else if (action === 'new') {
-        await st.openOrCreateWikilink(fileParam);
-        const after = useVaultStore.getState();
-        if (contentParam !== null && after.activeFile) {
-          await after.updateNoteContent(after.activeFile, contentParam);
-        }
-      }
-    };
-
-    const onUriEvent = (ev: Event) => {
-      const uri = (ev as CustomEvent<string>).detail;
-      if (typeof uri === 'string' && uri.trim()) {
-        void dispatchUranoUri(uri.trim());
-      }
-    };
-    window.addEventListener('urano:uri-callback', onUriEvent);
-
-    const processStartupInputs = async () => {
-      const queryUri = new URLSearchParams(window.location.search).get('uri');
-      if (queryUri) {
-        await dispatchUranoUri(queryUri);
-      }
-      try {
-        const args = await invoke<string[]>('get_launch_args');
-        const currentSettings = useSettingsStore.getState().settings;
-        for (const arg of args) {
-          const trimmed = arg.trim();
-          if (!trimmed || trimmed.startsWith('-')) continue;
-          if (/^urano:\/\//i.test(trimmed)) {
-            await dispatchUranoUri(trimmed);
-            break;
-          }
-          if (currentSettings.cli && (trimmed.includes('/') || trimmed.includes('\\'))) {
-            await useVaultStore.getState().setVault(trimmed);
-            break;
-          }
-        }
-      } catch {
-        // Ignore outside Tauri runtime
-      }
-    };
-
-    const lastVault = localStorage.getItem('urano_last_vault');
-    if (lastVault) {
-      setStartupMessage(t('startUp.loadingVault') || 'Cargando bóveda...');
-      setVault(lastVault, { isStartupRestore: true })
-        .catch((e) => {
-          console.warn('No se pudo restaurar la última bóveda:', e);
-          useVaultStore.setState({ activeVault: null, vaultName: null });
-          localStorage.removeItem('urano_last_vault');
-        })
-        .finally(() => {
-          setStartupMessage(t('startUp.loadingWorkspace') || 'Cargando el espacio de trabajo...');
-          setIsStartupFading(true);
-          setTimeout(() => {
-            setIsStartupLoading(false);
-            completeStartupTiming();
-            void processStartupInputs();
-          }, 150);
-        });
-    } else {
-      useVaultStore.setState({ activeVault: null, vaultName: null });
-      setIsStartupLoading(false);
-      completeStartupTiming();
-      void processStartupInputs();
-    }
-
-    return () => {
-      window.removeEventListener('urano:uri-callback', onUriEvent);
-    };
-  }, []);
+  const { isStartupLoading, isStartupFading, startupMessage } = useStartupTasks({ t, setVault });
 
   // Google Drive auto-sync: push the vault when ready, then pull periodically
   useDriveAutoSync(corePlugins, activeVault, vaultName);
