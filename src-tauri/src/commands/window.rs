@@ -229,6 +229,34 @@ pub fn close_window(window: tauri::Window) {
     let _ = window.close();
 }
 
+/// Asks the main window to flush unsaved work and then relaunch the app (e.g. after a
+/// language change). Falls back to an immediate relaunch if the main window is gone.
+#[tauri::command]
+pub fn request_app_relaunch(app: tauri::AppHandle) {
+    use tauri::{Emitter, Manager};
+    let delivered = app
+        .get_webview_window("main")
+        .map(|w| w.emit("urano:request-main-relaunch", ()).is_ok())
+        .unwrap_or(false);
+    if !delivered {
+        relaunch_app(app);
+    }
+}
+
+/// Persists window state, closes secondary windows and restarts the process.
+#[tauri::command]
+pub fn relaunch_app(app: tauri::AppHandle) {
+    use tauri::Manager;
+    mark_main_close_confirmed();
+    persist_main_window_state(&app);
+    for (label, w) in app.webview_windows() {
+        if label != "main" {
+            let _ = w.close();
+        }
+    }
+    app.restart();
+}
+
 #[tauri::command]
 pub fn close_main_and_exit(app: tauri::AppHandle) {
     use tauri::Manager;

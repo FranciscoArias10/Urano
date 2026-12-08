@@ -219,6 +219,14 @@ export function readPersistedLanguage(): string | null {
   }
 }
 
+/**
+ * Guarda el idioma elegido sin aplicarlo: se usará en el próximo arranque
+ * (Ajustes → General → Idioma, que pide reiniciar como Obsidian).
+ */
+export function persistLanguagePreference(code: string): void {
+  persistLanguage(normalizeLanguageCode(code));
+}
+
 function persistLanguage(code: string): void {
   try {
     localStorage.setItem(LOCAL_STORAGE_KEY, code);

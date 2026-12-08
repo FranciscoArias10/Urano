@@ -68,11 +68,13 @@ import { SyncLogsModal } from './components/sync/SyncLogsModal';
 import { SettingsModal } from './components/settings/SettingsModal';
 import { SettingsWindow } from './components/settings/SettingsWindow';
 import { checkUranoUpdates } from './components/settings/settingsTabs';
+import { MAIN_RELAUNCH_EVENT } from './services/relaunchService';
 import {
   getConfigFolder,
   translate as translateSettings,
   useSettingsStore,
   URANO_ACCENT,
+  flushSettingsVaultWrite,
 } from './stores/settingsStore';
 import { applyBaseTheme, themeService } from './services/themeService';
 import { useLocaleStore, useT } from './stores/localeStore';
@@ -772,9 +774,10 @@ const MainApp: React.FC = () => {
     let disposed = false;
     let unlistenClose: (() => void) | undefined;
     let unlistenRequestClose: (() => void) | undefined;
+    let unlistenRequestRelaunch: (() => void) | undefined;
     let isClosingAfterSave = false;
 
-    const flushAndExitMain = async () => {
+    const flushAndExitMain = async (exitCommand: 'close_main_and_exit' | 'relaunch_app' = 'close_main_and_exit') => {
       if (isClosingAfterSave) return;
       isClosingAfterSave = true;
       await flushActiveCanvasIfNeeded();
@@ -789,7 +792,10 @@ const MainApp: React.FC = () => {
       if (isDirty && activeFile) {
         await saveCurrentFile();
       }
-      await invoke('close_main_and_exit').catch(() => {});
+      await flushSettingsVaultWrite();
+      await invoke(exitCommand).catch(() => {
+        isClosingAfterSave = false;
+      });
     };
 
     import('@tauri-apps/api/event')
@@ -801,6 +807,18 @@ const MainApp: React.FC = () => {
       .then((fn) => {
         if (disposed) fn();
         else unlistenRequestClose = fn;
+      })
+      .catch(() => {});
+
+    import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        listen(MAIN_RELAUNCH_EVENT, () => {
+          void flushAndExitMain('relaunch_app');
+        })
+      )
+      .then((fn) => {
+        if (disposed) fn();
+        else unlistenRequestRelaunch = fn;
       })
       .catch(() => {});
 
@@ -831,6 +849,7 @@ const MainApp: React.FC = () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
       if (unlistenClose) unlistenClose();
       if (unlistenRequestClose) unlistenRequestClose();
+      if (unlistenRequestRelaunch) unlistenRequestRelaunch();
     };
   }, []);
 

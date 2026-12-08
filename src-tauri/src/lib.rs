@@ -133,6 +133,8 @@ pub fn run() {
             commands::window::open_settings_window,
             commands::window::set_custom_window_icon,
             commands::window::set_hardware_acceleration,
+            commands::window::request_app_relaunch,
+            commands::window::relaunch_app,
             commands::window::get_launch_args,
             commands::theme::list_installed_themes,
             commands::theme::read_theme_css,

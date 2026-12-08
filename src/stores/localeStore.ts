@@ -49,6 +49,11 @@ interface LocaleStoreState {
   vaultPath: string | null;
 
   setLanguage: (code: string) => Promise<void>;
+  /**
+   * Elige el idioma para el próximo arranque sin cambiar la interfaz actual
+   * (como Obsidian: el cambio se aplica al reiniciar la app).
+   */
+  chooseLanguageForRelaunch: (code: string) => void;
   loadVaultLocales: (vaultPath: string | null) => Promise<void>;
 }
 
@@ -93,6 +98,15 @@ export const useLocaleStore = create<LocaleStoreState>((set, get) => ({
         enabled: settings.settings.spellcheck,
       }).catch(() => {});
     }
+  },
+
+  chooseLanguageForRelaunch: (code) => {
+    const next = normalizeLanguageCode(code);
+    // Primero la preferencia persistida: la suscripción de abajo la usa para saber que este
+    // cambio de `settings.language` espera al reinicio y no debe aplicarse en caliente.
+    i18n.persistLanguagePreference(next);
+    const settings = useSettingsStore.getState();
+    if (settings.settings.language !== next) settings.setSetting('language', next);
   },
 
   loadVaultLocales: async (vaultPath) => {
@@ -143,8 +157,18 @@ i18n.subscribe(() => {
 useSettingsStore.subscribe((state, prev) => {
   if (state.settings.language === prev.settings.language) return;
   const next = normalizeLanguageCode(state.settings.language);
-  if (next !== i18n.getLanguageCode()) void useLocaleStore.getState().setLanguage(next);
+  if (next === i18n.getLanguageCode()) return;
+  // Elegido en Ajustes (en esta u otra ventana): se aplica al reiniciar, no ahora.
+  if (next === i18n.readPersistedLanguage()) return;
+  void useLocaleStore.getState().setLanguage(next);
 });
+
+/** `true` si el idioma guardado difiere del que muestra la interfaz (hace falta reiniciar). */
+export function useLanguageNeedsRelaunch(): boolean {
+  const active = useLocaleStore((s) => s.language);
+  const chosen = useSettingsStore((s) => s.settings.language);
+  return normalizeLanguageCode(chosen) !== active;
+}
 
 /** Idioma inicial: `urano_language` → configuración guardada → idioma del sistema → `en`. */
 const initial =
