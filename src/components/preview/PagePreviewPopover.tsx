@@ -302,7 +302,7 @@ export const PagePreviewPopover: React.FC<PagePreviewPopoverProps> = ({
   );
   const strictLineBreaks = useSettingsStore((s) => s.settings.strictLineBreaks);
   const showIndentationGuides = useSettingsStore(
-    (s) => s.settings.showIndentationGuides ?? s.settings.indentGuides
+    (s) => s.settings.showIndentationGuides
   );
 
   const fileTree = useVaultStore((s) => s.fileTree);
