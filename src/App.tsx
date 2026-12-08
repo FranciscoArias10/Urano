@@ -7,8 +7,6 @@ import {
 } from './stores/vaultStore';
 import {
   TabHistoryEntry,
-  pushHistoryEntry,
-  stepHistory,
   pruneHistoryForTabs,
 } from './utils/navHistoryUtils';
 import { useSyncStore } from './stores/syncStore';
@@ -111,6 +109,8 @@ import { useMainWindowLifecycle } from './app/useMainWindowLifecycle';
 import { useTabFileEvents } from './app/useTabFileEvents';
 import { useStartupTasks } from './app/useStartupTasks';
 import { useWindowAppearance } from './app/useWindowAppearance';
+import { useTabNavigation } from './app/useTabNavigation';
+import type { WorkspaceTabState } from './app/workspaceTabs';
 
 const isSettingsWindow =
   typeof window !== 'undefined' &&
@@ -181,6 +181,20 @@ const MainApp: React.FC = () => {
   const reuseActiveTabRef = useRef(false);
   // Suppresses re-recording history while stepping backward/forward via navHistory.
   const skipHistoryRecordRef = useRef(false);
+
+  const tabState: WorkspaceTabState = {
+    tabs,
+    tabsRef,
+    activeTabId,
+    activeTab,
+    navHistory,
+    setTabs,
+    setActiveTabId,
+    setNavHistory,
+    closedTabsStackRef,
+    reuseActiveTabRef,
+    skipHistoryRecordRef,
+  };
 
   // Latest shortcut handlers (kept in a ref so the global listener never goes stale)
   const shortcutsRef = useRef<ShortcutHandlers>(createNoopShortcutHandlers());
@@ -455,213 +469,24 @@ const MainApp: React.FC = () => {
   // Periodic File Recovery snapshot ticker (recordSnapshot enforces fileRecoveryInterval internally)
   useFileRecoveryTicker(corePlugins, activeVault);
 
-  // Registers a file in the history of a leaf (Urano leaf history)
-  const recordVisit = useCallback((tabId: string, filePath: string) => {
-    if (skipHistoryRecordRef.current) {
-      skipHistoryRecordRef.current = false;
-      return;
-    }
-    setNavHistory((prev) => {
-      const current = prev[tabId];
-      const next = pushHistoryEntry(current, filePath);
-      if (next === current) return prev;
-      return { ...prev, [tabId]: next };
-    });
-  }, []);
-
-  // Unidirectional direct file open & tab focus (event-driven, zero ping-pong)
-  const handleOpenFile = useCallback(
-    (filePath: string) => {
-      if (!filePath) return;
-      const resolved = resolveFilePathInVault(filePath, fileTree, activeVault) || filePath;
-
-      // Non-native files (e.g. PDF, audio, video) open in the OS app without leaving a phantom tab
-      if (!isNativeVaultFile(resolved)) {
-        reuseActiveTabRef.current = false;
-        selectFile(resolved);
-        return;
-      }
-
-      // 1. If already open in an existing tab (checked against live tabsRef), focus it and open immediately
-      const existing = tabsRef.current.find((t) => isSamePath(t.filePath, resolved));
-      if (existing) {
-        reuseActiveTabRef.current = false;
-        setActiveTabId(existing.id);
-        if (!activeFile || !isSamePath(activeFile, resolved)) {
-          selectFile(resolved);
-        }
-        recordVisit(existing.id, resolved);
-        return;
-      }
-
-      // 2. Check if active tab is empty or marked for reuse
-      const shouldReuse =
-        reuseActiveTabRef.current ||
-        (activeTab && (!activeTab.filePath || activeTab.type === 'empty'));
-      reuseActiveTabRef.current = false;
-
-      const { type, title: fileName } = getTabMetaForPath(
-        resolved,
-        activeVault,
-        t('common.untitled')
-      );
-
-      if (shouldReuse && activeTab) {
-        setTabs((prev) => {
-          const already = prev.find((t) => isSamePath(t.filePath, resolved));
-          if (already) {
-            setActiveTabId(already.id);
-            recordVisit(already.id, resolved);
-            return prev;
-          }
-          return prev.map((t) =>
-            t.id === activeTab.id
-              ? { ...t, filePath: resolved, title: fileName, type, isDirty: false }
-              : t
-          );
-        });
-        setActiveTabId(activeTab.id);
-        recordVisit(activeTab.id, resolved);
-      } else {
-        const newTabId = makeTabId();
-        const newTab: TabItem = {
-          id: newTabId,
-          type,
-          filePath: resolved,
-          title: fileName,
-          isDirty: false,
-        };
-        let targetTabId = newTabId;
-        setTabs((prev) => {
-          const already = prev.find((t) => isSamePath(t.filePath, resolved));
-          if (already) {
-            targetTabId = already.id;
-            return prev;
-          }
-          return [...prev, newTab];
-        });
-        setActiveTabId(targetTabId);
-        recordVisit(targetTabId, resolved);
-      }
-
-      // 3. Immediately select/open file synchronously
-      selectFile(resolved);
-    },
-    [activeTab, activeFile, fileTree, activeVault, t, recordVisit, selectFile]
-  );
-
-  // Synchronize tabs when activeFile changes externally (e.g. daily notes, external triggers)
-  useEffect(() => {
-    if (!activeFile) return;
-
-    const fallbackName = activeFileName
-      ? activeFileName.replace(/\.(md|markdown|canvas|base)$/i, '') || activeFileName
-      : t('common.untitled');
-    const { type, title: fileName } = getTabMetaForPath(activeFile, activeVault, fallbackName);
-
-    const existingInRef = tabsRef.current.find((t) => isSamePath(t.filePath, activeFile));
-    if (existingInRef && existingInRef.id === activeTabId) {
-      if (
-        existingInRef.title === fileName &&
-        existingInRef.isDirty === isDirty &&
-        existingInRef.type === type
-      ) {
-        return;
-      }
-    }
-
-    const reuseActiveTab = reuseActiveTabRef.current;
-    reuseActiveTabRef.current = false;
-
-    let resolvedTargetTabId = '';
-    setTabs((prev) => {
-      const existing = prev.find((t) => isSamePath(t.filePath, activeFile));
-      if (existing) {
-        resolvedTargetTabId = existing.id;
-        return prev.map((t) =>
-          t.id === existing.id ? { ...t, title: fileName, type, isDirty } : t
-        );
-      }
-
-      const curTab = prev.find((t) => t.id === activeTabId);
-      const reusable =
-        reuseActiveTab || (curTab && (!curTab.filePath || curTab.type === 'empty'))
-          ? curTab
-          : undefined;
-      if (reusable) {
-        resolvedTargetTabId = reusable.id;
-        return prev.map((t) =>
-          t.id === reusable.id
-            ? { ...t, filePath: activeFile, title: fileName, type, isDirty }
-            : t
-        );
-      }
-
-      resolvedTargetTabId = makeTabId();
-      return [
-        ...prev,
-        {
-          id: resolvedTargetTabId,
-          type,
-          filePath: activeFile,
-          title: fileName,
-          isDirty,
-        },
-      ];
-    });
-
-    if (resolvedTargetTabId) {
-      setActiveTabId(resolvedTargetTabId);
-      recordVisit(resolvedTargetTabId, activeFile);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeFile, activeFileName, isDirty]);
-
-  // Back / forward navigation within the active leaf without jumping tabs
-  const navigateTabHistory = useCallback(
-    (delta: -1 | 1) => {
-      const res = stepHistory(navHistory[activeTabId], delta);
-      if (!res) return;
-      const { nextEntry, targetPath } = res;
-      const resolved = resolveFilePathInVault(targetPath, fileTree, activeVault) || targetPath;
-      if (!isNativeVaultFile(resolved)) {
-        void selectFile(resolved);
-        return;
-      }
-
-      setNavHistory((prev) => ({ ...prev, [activeTabId]: nextEntry }));
-      skipHistoryRecordRef.current = true;
-      reuseActiveTabRef.current = false;
-
-      const { type, title } = getTabMetaForPath(resolved, activeVault, t('common.untitled'));
-      setTabs((prev) =>
-        prev.map((tab) =>
-          tab.id === activeTabId
-            ? { ...tab, filePath: resolved, title, type, isDirty: false }
-            : tab
-        )
-      );
-      selectFile(resolved);
-    },
-    [navHistory, activeTabId, fileTree, activeVault, t, selectFile]
-  );
-
-  // Back / forward navigation (Alt+Left / Alt+Right)
-  const handleNavigateBack = useCallback(() => {
-    navigateTabHistory(-1);
-  }, [navigateTabHistory]);
-
-  const handleNavigateForward = useCallback(() => {
-    navigateTabHistory(1);
-  }, [navigateTabHistory]);
-
-  const canGoBack = (navHistory[activeTabId]?.index ?? -1) > 0;
-  const canGoForward =
-    (() => {
-      const history = navHistory[activeTabId];
-      if (!history) return false;
-      return history.index < history.stack.length - 1;
-    })();
+  // Opening files into tabs, tab <-> activeFile sync, and per-tab back / forward history
+  const {
+    recordVisit,
+    handleOpenFile,
+    handleNavigateBack,
+    handleNavigateForward,
+    canGoBack,
+    canGoForward,
+  } = useTabNavigation({
+    tabState,
+    activeFile,
+    activeFileName,
+    isDirty,
+    fileTree,
+    activeVault,
+    t,
+    selectFile,
+  });
 
   // Global Keyboard Shortcuts (Urano matching)
   useGlobalShortcuts({
