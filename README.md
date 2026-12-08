@@ -53,7 +53,7 @@ Powered by a modular next-generation editor architecture in Urano:
 ### 🔄 Differential Google Drive Cloud Sync (Zero Data Loss)
 - **Direct Client-to-Cloud:** Connects directly from your machine to Google Drive API v3 via **OAuth 2.0 PKCE**—no intermediate servers, subscriptions, or telemetry.
 - **Strict Privacy Scope:** Uses `https://www.googleapis.com/auth/drive.file`. Urano can *only* access files and folders created by the app itself.
-- **3-Way Differential Sync:** Tracks MD5 file hashes in a local SQLite database (`.urano/sync.db`).
+- **3-Way Differential Sync:** Tracks MD5 file hashes in a JSON manifest (`.urano/drive_sync_manifest.json`).
 - **Conflict Prevention:** Never overwrites work silently. In case of simultaneous edits across devices, Urano keeps your local file intact and preserves the remote version as `Note (Conflict YYYY-MM-DD).md`.
 
 ### 🎛️ Complete Urano Workspace
@@ -68,7 +68,7 @@ Powered by a modular next-generation editor architecture in Urano:
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Native Core** | **Tauri 2.0 (Rust 2021)**, `tokio` (async runtime), `rusqlite` (local SQLite manifest), `reqwest` + `rustls` (HTTPS REST client), `tiny_http` (OAuth local callback), `md-5` |
+| **Native Core** | **Tauri 2.0 (Rust 2021)**, `tokio` (async runtime), `reqwest` + `rustls` (HTTPS REST client), `tiny_http` (OAuth local callback), `md-5` |
 | **Frontend UI** | **React 18**, **TypeScript**, **Vite**, **Tailwind CSS** |
 | **Editor** | **CodeMirror 6** (`@codemirror/view`, `@codemirror/state`, `@codemirror/lang-markdown`, `@codemirror/language-data`) |
 | **Mathematics** | **KaTeX** with CodeMirror 6 `StateField` multiline decoration engine |
