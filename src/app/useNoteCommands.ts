@@ -219,7 +219,7 @@ export function useNoteCommands({
     const name = activeFileName || activeFile;
     if (useSettingsStore.getState().settings.confirmFileDeletion) {
       const confirmed = await confirmDialog(
-        t('app.dialogs.confirmDelete', { name }),
+        t(useSettingsStore.getState().settings.trashOption === 'none' ? 'app.dialogs.confirmDelete' : 'app.dialogs.confirmDeleteToTrash', { name }),
         { kind: 'warning' }
       );
       if (!confirmed) return;

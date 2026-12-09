@@ -702,7 +702,8 @@
     "dialogs": {
       "selectVaultFolder": "Select vault folder for Urano",
       "moveFileTo": "Move file to...",
-      "confirmDelete": "Delete \"{name}\"? This action cannot be undone."
+      "confirmDelete": "Delete \"{name}\"? This action cannot be undone.",
+      "confirmDeleteToTrash": "Delete \"{name}\"? It will be moved to the trash."
     },
     "vaultMenu": {
       "currentVault": "Current vault: {name}",
@@ -1148,6 +1149,7 @@
     "disableAutoReveal": "Disable auto-reveal current file",
     "expandCollapseAll": "Expand / collapse all",
     "confirmDelete": "Are you sure you want to delete \"{name}\"? This action cannot be undone.",
+    "confirmDeleteToTrash": "Are you sure you want to delete \"{name}\"? It will be moved to the trash.",
     "sort": {
       "nameAsc": "File name (A to Z)",
       "nameDesc": "File name (Z to A)",

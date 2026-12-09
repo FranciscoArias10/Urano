@@ -230,7 +230,7 @@ export const ImageView: React.FC<ImageViewProps> = ({ filePath }) => {
         if (useSettingsStore.getState().settings.confirmFileDeletion) {
           const fileName = filePath.replace(/\\/g, '/').split('/').pop() || filePath;
           const confirmed = await confirmDialog(
-            t('app.dialogs.confirmDelete', { name: fileName }),
+            t(useSettingsStore.getState().settings.trashOption === 'none' ? 'app.dialogs.confirmDelete' : 'app.dialogs.confirmDeleteToTrash', { name: fileName }),
             { kind: 'warning' }
           );
           if (!confirmed) return;

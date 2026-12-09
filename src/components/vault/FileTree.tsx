@@ -773,7 +773,7 @@ const FileTreeItem: React.FC<FileTreeItemProps> = ({ item, depth }) => {
             // Settings → Files and links → "Confirm file deletion"
             if (useSettingsStore.getState().settings.confirmFileDeletion) {
               const confirmed = await confirmDialog(
-                t('fileTree.confirmDelete', { name: item.name }),
+                t(useSettingsStore.getState().settings.trashOption === 'none' ? 'fileTree.confirmDelete' : 'fileTree.confirmDeleteToTrash', { name: item.name }),
                 { kind: 'warning' }
               );
               if (!confirmed) return;
@@ -881,7 +881,7 @@ const FileTreeItem: React.FC<FileTreeItemProps> = ({ item, depth }) => {
             // Settings → Files and links → "Confirm file deletion"
             if (useSettingsStore.getState().settings.confirmFileDeletion) {
               const confirmed = await confirmDialog(
-                t('fileTree.confirmDelete', { name: item.name }),
+                t(useSettingsStore.getState().settings.trashOption === 'none' ? 'fileTree.confirmDelete' : 'fileTree.confirmDeleteToTrash', { name: item.name }),
                 { kind: 'warning' }
               );
               if (!confirmed) return;
