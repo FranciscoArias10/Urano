@@ -7,6 +7,7 @@ import { getConfigFolder, useSettingsStore, URANO_ACCENT } from '../../stores/se
 import { useVaultStore } from '../../stores/vaultStore';
 import { useSyncStore } from '../../stores/syncStore';
 import { applyBaseTheme, themeService } from '../../services/themeService';
+import { applyWindowTranslucency } from '../../services/windowTranslucency';
 import { useLocaleStore, useT } from '../../stores/localeStore';
 import { openExternalUrl } from '../../editor/liveMarkdown';
 import { invoke } from '@tauri-apps/api/core';
@@ -94,9 +95,12 @@ export const SettingsWindow: React.FC = () => {
     (root.style as CSSStyleDeclaration & { zoom?: string }).zoom =
       settings.zoomLevel === 100 ? '' : String(zoomFactor);
     document.body.style.zoom = '';
-    document.body.classList.toggle('is-translucent', Boolean(settings.translucentWindow));
     applyBaseTheme(settings.theme);
   }, [settings]);
+
+  useEffect(() => {
+    applyWindowTranslucency(Boolean(settings.translucentWindow), settings.theme);
+  }, [settings.translucentWindow, settings.theme]);
 
   useEffect(() => {
     const vault = activeVault || useSettingsStore.getState().vaultPath || '';

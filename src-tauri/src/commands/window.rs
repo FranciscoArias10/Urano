@@ -204,6 +204,10 @@ pub fn restore_main_window_state(app: &tauri::AppHandle, window: &tauri::Webview
         }
     }
 
+    if is_translucent_window_saved(app) {
+        apply_window_translucency(window, true, true);
+    }
+
     let _ = window.show();
     let _ = window.set_focus();
 }
@@ -290,6 +294,77 @@ pub fn set_window_decorations(
     Ok(())
 }
 
+/// Opaque window/webview background used when translucency is off (`--background-primary`).
+const OPAQUE_BACKGROUND: tauri::window::Color = tauri::window::Color(28, 28, 28, 255);
+const TRANSLUCENT_WINDOW_FILE: &str = "translucent_window.txt";
+
+/// Reads the persisted "Translucent window" choice so windows get it before being shown.
+pub fn is_translucent_window_saved(app: &tauri::AppHandle) -> bool {
+    use tauri::Manager;
+    app.path()
+        .app_config_dir()
+        .ok()
+        .and_then(|dir| std::fs::read_to_string(dir.join(TRANSLUCENT_WINDOW_FILE)).ok())
+        .map(|v| v.trim().eq_ignore_ascii_case("true"))
+        .unwrap_or(false)
+}
+
+/// Applies (or removes) the native translucent effect on one window.
+///
+/// Windows: Acrylic blur behind a fully transparent webview background (Mica needs
+/// Windows 11, Acrylic works from Windows 10 1809). Off restores the opaque background.
+/// Other platforms keep the opaque window (Linux has no compositor-independent effect).
+pub fn apply_window_translucency(window: &tauri::WebviewWindow, enabled: bool, dark: bool) {
+    #[cfg(target_os = "windows")]
+    {
+        use tauri::utils::config::WindowEffectsConfig;
+        use tauri::window::{Color, Effect};
+        if enabled {
+            let tint = if dark {
+                Color(20, 20, 20, 110)
+            } else {
+                Color(243, 243, 243, 110)
+            };
+            let _ = window.set_background_color(Some(Color(0, 0, 0, 0)));
+            let _ = window.set_effects(WindowEffectsConfig {
+                effects: vec![Effect::Acrylic],
+                color: Some(tint),
+                ..Default::default()
+            });
+        } else {
+            let _ = window.set_effects(None::<WindowEffectsConfig>);
+            let _ = window.set_background_color(Some(OPAQUE_BACKGROUND));
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (window, enabled, dark);
+    }
+}
+
+/// Settings → Appearance → Translucent window: applies the effect to every open window
+/// and remembers it for the next launch.
+#[tauri::command]
+pub fn set_window_translucency(
+    app: tauri::AppHandle,
+    enabled: bool,
+    dark: Option<bool>,
+) -> Result<(), String> {
+    use tauri::Manager;
+    let dark = dark.unwrap_or(true);
+    for (_, w) in app.webview_windows() {
+        apply_window_translucency(&w, enabled, dark);
+    }
+    if let Ok(config_dir) = app.path().app_config_dir() {
+        let _ = std::fs::create_dir_all(&config_dir);
+        let _ = std::fs::write(
+            config_dir.join(TRANSLUCENT_WINDOW_FILE),
+            if enabled { "true" } else { "false" },
+        );
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn open_settings_window(
     app: tauri::AppHandle,
@@ -340,9 +415,17 @@ pub async fn open_settings_window(
     .decorations(is_native)
     .disable_drag_drop_handler()
     .theme(Some(tauri::Theme::Dark))
-    .background_color(tauri::window::Color(28, 28, 28, 255));
+    .background_color(OPAQUE_BACKGROUND);
+
+    // Transparent surface so "Translucent window" can show the Acrylic effect through it;
+    // the opaque background color above keeps it looking solid while the option is off.
+    #[cfg(target_os = "windows")]
+    let builder = builder.transparent(true);
 
     let window = builder.build().map_err(|e| e.to_string())?;
+    if is_translucent_window_saved(&app) {
+        apply_window_translucency(&window, true, true);
+    }
 
     if let Some(icon) = app.default_window_icon() {
         let _ = window.set_icon(icon.clone());

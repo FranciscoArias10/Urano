@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { URANO_ACCENT, type UranoSettings } from '../stores/settingsStore';
 import { applyBaseTheme, themeService } from '../services/themeService';
+import { applyWindowTranslucency } from '../services/windowTranslucency';
 import { LocalAdapter, GoogleDriveAdapter, setStorageAdapter } from '../services/storageAdapter';
 
 interface WindowAppearanceOptions {
@@ -44,10 +45,14 @@ export function useWindowAppearance({
     (root.style as CSSStyleDeclaration & { zoom?: string }).zoom =
       settings.zoomLevel === 100 ? '' : String(zoomFactor);
     document.body.style.zoom = '';
-    document.body.classList.toggle('is-translucent', Boolean(settings.translucentWindow));
     // `lang` / `dir` del documento los gestiona el motor i18n (locales/i18n.ts)
     applyBaseTheme(settings.theme);
   }, [settings]);
+
+  // Native translucent window effect (+ `is-translucent` body class)
+  useEffect(() => {
+    applyWindowTranslucency(Boolean(settings.translucentWindow), settings.theme);
+  }, [settings.translucentWindow, settings.theme]);
 
   // Restore active custom theme & CSS snippets on startup, vault switch, or setting updates
   useEffect(() => {
