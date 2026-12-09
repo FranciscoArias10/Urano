@@ -10,6 +10,7 @@ import { useVaultStore } from '../../stores/vaultStore';
 import { useNoticeStore } from '../common/Notice';
 import { useLocaleStore, useT } from '../../stores/localeStore';
 import { getRelativeVaultPath, isSamePath } from '../../utils/pathUtils';
+import { announceFileRewritten } from '../../services/crossWindowFileSync';
 
 export interface DiffLine {
   type: 'same' | 'add' | 'del';
@@ -276,6 +277,7 @@ export const FileRecoveryModal: React.FC<FileRecoveryModalProps> = ({ isOpen, on
     if (!selectedSnapshot) return;
     try {
       await updateNoteContent(selectedSnapshot.path, selectedSnapshot.content);
+      announceFileRewritten(selectedSnapshot.path);
       if (useVaultStore.getState().activeVault) {
         await useVaultStore.getState().refreshTree();
         if (!activeFile || !isSamePath(activeFile, selectedSnapshot.path)) {

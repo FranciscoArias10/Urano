@@ -3,6 +3,9 @@ import { useSyncStore } from '../stores/syncStore';
 import { useVaultStore } from '../stores/vaultStore';
 import { useSettingsStore, type UranoSettings } from '../stores/settingsStore';
 import { isImagePath } from '../services/storageAdapter';
+import { subscribeToFileRewrites } from '../services/crossWindowFileSync';
+import { isSamePath } from '../utils/pathUtils';
+import { invoke } from '@tauri-apps/api/core';
 
 /** Background pull interval for Google Drive changes made on other devices. */
 const BACKGROUND_SYNC_INTERVAL_MS = 5 * 60 * 1000;
@@ -49,4 +52,29 @@ export function useFileRecoveryTicker(
     }, 30_000);
     return () => window.clearInterval(timer);
   }, [activeVault, corePlugins]);
+}
+
+/**
+ * Reloads a file another window rewrote (File Recovery restore from the standalone
+ * Settings window), so this window shows it and does not save its old copy back.
+ */
+export function useReloadFilesRewrittenElsewhere(): void {
+  useEffect(
+    () =>
+      subscribeToFileRewrites((filePath) => {
+        invoke<string>('read_file', { filePath })
+          .then((content) => {
+            useVaultStore.setState((s) => {
+              const notesContentMap = { ...s.notesContentMap };
+              const key = Object.keys(notesContentMap).find((k) => isSamePath(k, filePath)) ?? filePath;
+              notesContentMap[key] = content;
+              return isSamePath(s.activeFile, filePath)
+                ? { notesContentMap, fileContent: content, isDirty: false }
+                : { notesContentMap };
+            });
+          })
+          .catch((err) => console.error('Error al recargar un archivo cambiado en otra ventana:', err));
+      }),
+    []
+  );
 }

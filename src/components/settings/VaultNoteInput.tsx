@@ -1,10 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import React, { useMemo } from 'react';
 import { ChevronsUpDown } from 'lucide-react';
 import type { FileItem } from '../../types';
-import { useVaultStore } from '../../stores/vaultStore';
-import { useSettingsStore } from '../../stores/settingsStore';
 import { normalizePath } from '../../utils/pathUtils';
+import { useSettingsVaultTree } from './useSettingsVaultTree';
 
 export interface VaultNoteInputProps {
   value: string;
@@ -48,33 +46,7 @@ export const VaultNoteInput: React.FC<VaultNoteInputProps> = ({
   disabled,
   ariaLabel,
 }) => {
-  const fileTree = useVaultStore((s) => s.fileTree);
-  const activeVault = useVaultStore((s) => s.activeVault);
-  const settingsVaultPath = useSettingsStore((s) => s.vaultPath);
-  const detectAll = useSettingsStore((s) => s.settings.detectAllFileExtensions);
-  const configDir = useSettingsStore((s) => s.settings.configFolderOverride) || '.urano';
-
-  const resolvedVaultPath = settingsVaultPath || activeVault || '';
-  const [fallbackTree, setFallbackTree] = useState<FileItem[]>([]);
-
-  useEffect(() => {
-    if (fileTree.length > 0 || !resolvedVaultPath) return;
-    let cancelled = false;
-    invoke<FileItem[]>('list_vault_files', {
-      vaultPath: resolvedVaultPath,
-      detectAll,
-      configDir,
-    })
-      .then((items) => {
-        if (!cancelled && Array.isArray(items)) setFallbackTree(items);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [fileTree.length, resolvedVaultPath, detectAll, configDir]);
-
-  const effectiveTree = fileTree.length > 0 ? fileTree : fallbackTree;
+  const { tree: effectiveTree, vaultPath: resolvedVaultPath } = useSettingsVaultTree();
 
   const notes = useMemo(() => {
     const collected = collectMarkdownNotes(effectiveTree, resolvedVaultPath);
