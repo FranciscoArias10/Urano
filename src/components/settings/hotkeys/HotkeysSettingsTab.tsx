@@ -85,7 +85,14 @@ export const HotkeysSettingsTab: React.FC<HotkeysSettingsTabProps> = ({ commands
       if (!combo) return; // Still pressing modifier only
 
       if (recordingCmdId) {
-        setHotkey(recordingCmdId, [combo]);
+        // "+" adds a hotkey: keep the ones already assigned (default or custom).
+        const current = getActiveHotkeys(
+          recordingCmdId,
+          useSettingsStore.getState().settings.hotkeys || {}
+        );
+        if (!current.includes(combo)) {
+          setHotkey(recordingCmdId, [...current, combo]);
+        }
         setRecordingCmdId(null);
       } else if (isRecordingFilterKey) {
         setActiveHotkeyFilter(combo);

@@ -1,5 +1,5 @@
 import type React from 'react';
-import { EditorState, Prec, RangeSetBuilder, type Extension } from '@codemirror/state';
+import { EditorSelection, EditorState, Prec, RangeSetBuilder, type Extension } from '@codemirror/state';
 import {
   EditorView,
   keymap,
@@ -8,7 +8,13 @@ import {
   DecorationSet,
   ViewUpdate,
 } from '@codemirror/view';
-import { defaultKeymap, historyKeymap, indentMore, indentLess } from '@codemirror/commands';
+import {
+  defaultKeymap,
+  historyKeymap,
+  indentMore,
+  indentLess,
+  insertNewlineKeepIndent,
+} from '@codemirror/commands';
 import { indentUnit, codeFolding, foldGutter, foldService } from '@codemirror/language';
 import { closeBrackets } from '@codemirror/autocomplete';
 import { liveMarkdownExtension } from '../../editor/liveMarkdown';
@@ -21,6 +27,7 @@ import { formattingClickExtension } from '../../editor/formattingClickExtension'
 import { createImageExtension, type ImageEmbedInfo } from '../../editor/imageExtension';
 import { spellcheckExtension } from '../../editor/spellcheckExtension';
 import { createVimExtension } from '../../editor/vimExtension';
+import { hiddenFrontmatterExtension } from '../../editor/hiddenFrontmatter';
 
 /*
  * CodeMirror extensions of the Markdown editor. Each builder feeds one of the editor's
@@ -125,6 +132,39 @@ export interface EditorSettingsOptions {
  * Settings → Editor options: tab size and indent unit, Tab / Shift-Tab indentation,
  * Enter list continuation (smart lists) and code-fence exit, auto-pairing, spellcheck, Vim.
  */
+/** A Markdown list item line: `- `, `* `, `+ `, `1. ` or `1) `, optionally indented. */
+const LIST_ITEM_RE = /^\s*(?:[-*+]|\d+[.)])(?:\s|$)/;
+
+/** Markdown syntax characters that wrap the selection when typed (Auto pair Markdown syntax). */
+const MARKDOWN_PAIR_CHARS = new Set(['*', '_', '~', '=', '`']);
+
+/**
+ * Settings → Editor → Auto pair Markdown syntax: typing `*`, `_`, `~`, `=` or `` ` `` with
+ * text selected wraps the selection instead of replacing it (e.g. `**word**` after two `*`).
+ */
+const markdownAutoPair = EditorView.inputHandler.of((view, from, to, text) => {
+  if (!MARKDOWN_PAIR_CHARS.has(text) || from === to || view.state.readOnly) return false;
+  if (view.state.selection.ranges.every((r) => r.empty)) return false;
+  view.dispatch(
+    view.state.changeByRange((range) =>
+      range.empty
+        ? {
+            changes: { from: range.from, insert: text },
+            range: EditorSelection.cursor(range.from + text.length),
+          }
+        : {
+            changes: [
+              { from: range.from, insert: text },
+              { from: range.to, insert: text },
+            ],
+            range: EditorSelection.range(range.from + text.length, range.to + text.length),
+          }
+    ),
+    { userEvent: 'input.type', scrollIntoView: true }
+  );
+  return true;
+});
+
 export const buildEditorSettingsExtensions = (s: EditorSettingsOptions) => [
   EditorState.tabSize.of(s.tabSize),
   indentUnit.of(s.indentUsingTabs ? '\t' : ' '.repeat(s.tabSize)),
@@ -135,6 +175,13 @@ export const buildEditorSettingsExtensions = (s: EditorSettingsOptions) => [
         run: (view) => {
           if (view.state.readOnly) return false;
           if (view.state.selection.ranges.some((r) => !r.empty)) {
+            return indentMore(view);
+          }
+          // Smart lists: Tab anywhere in a list item indents the whole item.
+          if (
+            s.smartIndentLists &&
+            LIST_ITEM_RE.test(view.state.doc.lineAt(view.state.selection.main.head).text)
+          ) {
             return indentMore(view);
           }
           const text = s.indentUsingTabs ? '\t' : ' '.repeat(s.tabSize);
@@ -216,6 +263,10 @@ export const buildEditorSettingsExtensions = (s: EditorSettingsOptions) => [
                   }
                 }
               }
+            } else if (LIST_ITEM_RE.test(line.text)) {
+              // Smart lists off: plain new line (keeps indentation, no new marker).
+              // Handled here so CodeMirror's Markdown keymap does not continue the list.
+              return insertNewlineKeepIndent(view);
             }
           }
           return false;
@@ -230,7 +281,8 @@ export const buildEditorSettingsExtensions = (s: EditorSettingsOptions) => [
     lang: s.language || 'en',
     contenteditable: 'true',
   }),
-  ...(s.autoPairBrackets || s.autoPairMarkdown ? [closeBrackets()] : []),
+  ...(s.autoPairBrackets ? [closeBrackets()] : []),
+  ...(s.autoPairMarkdown ? [markdownAutoPair] : []),
   ...(s.spellcheck ? spellcheckExtension : []),
   ...(s.vimMode ? [createVimExtension()] : []),
 ];
@@ -271,6 +323,8 @@ export interface LivePreviewOptions {
   onOpenInNewTab?: (noteName: string) => void;
   /** Latest lightbox opener (the extension is created once per note). */
   zoomHandlerRef: React.MutableRefObject<(info: ImageEmbedInfo, src: string) => void>;
+  /** Settings → Editor → Properties in document ("hidden" collapses the frontmatter). */
+  propertiesInDocument?: 'visible' | 'hidden' | 'source';
 }
 
 // Every Live Preview decoration. Source Mode swaps this for `[]` so the raw
@@ -278,7 +332,7 @@ export interface LivePreviewOptions {
 // of this list: pasting an image must keep working in Source Mode.
 export const buildLivePreviewExtensions = (
   mode: LivePreviewMode,
-  { onWikilinkClick, onOpenInNewTab, zoomHandlerRef }: LivePreviewOptions
+  { onWikilinkClick, onOpenInNewTab, zoomHandlerRef, propertiesInDocument }: LivePreviewOptions
 ): Extension[] =>
   mode === 'source'
     ? [createWikilinksExtension({ onWikilinkClick, sourceMode: true })]
@@ -294,4 +348,5 @@ export const buildLivePreviewExtensions = (
         }),
         formattingClickExtension,
         createWikilinksExtension({ onWikilinkClick, sourceMode: false }),
+        ...(propertiesInDocument === 'hidden' ? [hiddenFrontmatterExtension] : []),
       ];

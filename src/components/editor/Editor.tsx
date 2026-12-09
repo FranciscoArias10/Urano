@@ -176,7 +176,12 @@ export const Editor: React.FC<EditorProps> = ({
 
   // Every Live Preview decoration (Source Mode keeps only source-mode wikilinks)
   const buildLivePreviewExtensions = (mode: typeof editorMode) =>
-    createLivePreviewExtensions(mode, { onWikilinkClick, onOpenInNewTab, zoomHandlerRef });
+    createLivePreviewExtensions(mode, {
+      onWikilinkClick,
+      onOpenInNewTab,
+      zoomHandlerRef,
+      propertiesInDocument,
+    });
 
   // Floating [[ Wikilink suggestion autocompletion state
   const [showSuggest, setShowSuggest] = useState(false);
@@ -565,7 +570,7 @@ export const Editor: React.FC<EditorProps> = ({
       ),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editorMode]);
+  }, [editorMode, propertiesInDocument]);
 
   // Apply Settings → Editor changes live (CodeMirror 6 compartment reconfigure)
   useEffect(() => {
