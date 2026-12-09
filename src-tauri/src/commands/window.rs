@@ -340,7 +340,7 @@ pub async fn open_settings_window(
     .decorations(is_native)
     .disable_drag_drop_handler()
     .theme(Some(tauri::Theme::Dark))
-    .background_color(tauri::window::Color(30, 30, 30, 255));
+    .background_color(tauri::window::Color(28, 28, 28, 255));
 
     let window = builder.build().map_err(|e| e.to_string())?;
 

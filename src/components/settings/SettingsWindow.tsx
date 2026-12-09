@@ -308,7 +308,7 @@ export const SettingsWindow: React.FC = () => {
   return (
     <div
       className="urano-app mod-settings-window h-full w-full overflow-hidden flex flex-col"
-      style={{ backgroundColor: 'var(--background-primary, #1e1e1e)' }}
+      style={{ backgroundColor: 'var(--background-primary, #1c1c1c)' }}
     >
       {settings.windowFrameStyle !== 'native' && (
         <div

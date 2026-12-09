@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es" class="dark" style="background-color: #1e1e1e; color-scheme: dark;">
+<html lang="es" class="dark" style="background-color: #1c1c1c; color-scheme: dark;">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/urano-logo.svg" />
@@ -8,17 +8,17 @@
     <style>
       :root {
         color-scheme: dark;
-        --splash-bg: #1e1e1e;
+        --splash-bg: #1c1c1c;
         --splash-fg: #dcddde;
         --splash-muted: #888888;
-        --splash-track: #262626;
+        --splash-track: #282828;
         --splash-accent: #e06c1b;
       }
       *, *::before, *::after {
         box-sizing: border-box;
       }
       html, body, #root {
-        background-color: var(--splash-bg, #1e1e1e);
+        background-color: var(--splash-bg, #1c1c1c);
         color: var(--splash-fg, #dcddde);
         margin: 0;
         padding: 0;
@@ -54,7 +54,7 @@
         inset: 0;
         height: 100%;
         width: 100%;
-        background-color: var(--splash-bg, #1e1e1e);
+        background-color: var(--splash-bg, #1c1c1c);
         display: flex;
         flex-direction: column;
         justify-content: center;
@@ -91,7 +91,7 @@
         max-width: 400px;
         overflow: hidden;
         border-radius: 4px;
-        background-color: var(--splash-track, #262626);
+        background-color: var(--splash-track, #282828);
       }
       .progress-bar-line {
         position: absolute;
@@ -151,10 +151,10 @@
             root.classList.add('no-splash');
           }
           var isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          var bg = isDark ? '#1e1e1e' : '#ffffff';
+          var bg = isDark ? '#1c1c1c' : '#ffffff';
           var fg = isDark ? '#dcddde' : '#222222';
           var muted = isDark ? '#888888' : '#666666';
-          var track = isDark ? '#262626' : '#e8e8e8';
+          var track = isDark ? '#282828' : '#e8e8e8';
           root.style.setProperty('--splash-bg', bg);
           root.style.setProperty('--splash-fg', fg);
           root.style.setProperty('--splash-muted', muted);
@@ -192,8 +192,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   </head>
-  <body class="overflow-hidden select-none theme-dark" style="background-color: var(--splash-bg, #1e1e1e);">
-    <div id="root" class="h-full w-full flex flex-col" style="background-color: var(--splash-bg, #1e1e1e);">
+  <body class="overflow-hidden select-none theme-dark" style="background-color: var(--splash-bg, #1c1c1c);">
+    <div id="root" class="h-full w-full flex flex-col" style="background-color: var(--splash-bg, #1c1c1c);">
       <div id="app-splash-screen" class="progress-bar-container">
         <div class="progress-bar">
           <div class="progress-bar-message" id="app-splash-message">Cargando Urano...</div>

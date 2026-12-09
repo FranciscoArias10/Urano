@@ -193,7 +193,7 @@ export const GraphView: React.FC<GraphViewProps> = ({ onSelectNote, onClose }) =
   useEffect(() => {
     if (!containerRef.current) return;
 
-    const currentBg = isLight ? '#ffffff' : '#1e1e1e';
+    const currentBg = isLight ? '#ffffff' : '#1c1c1c';
     const currentLinkColor = isLight ? '#d4d4d4' : '#363636';
     const currentNodeColor = isLight ? '#666666' : '#999999';
     const currentTextColor = isLight ? '#222222' : '#dcddde';
@@ -416,7 +416,7 @@ export const GraphView: React.FC<GraphViewProps> = ({ onSelectNote, onClose }) =
         flex: 1,
         position: 'relative',
         overflow: 'hidden',
-        backgroundColor: isLight ? '#ffffff' : '#1e1e1e',
+        backgroundColor: isLight ? '#ffffff' : '#1c1c1c',
       }}
       className="graph-view select-none"
     >
