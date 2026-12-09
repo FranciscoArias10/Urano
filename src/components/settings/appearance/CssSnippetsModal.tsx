@@ -103,7 +103,7 @@ export const CssSnippetsModal: React.FC<CssSnippetsModalProps> = ({
         {/* Header */}
         <div className="modal-header flex items-center justify-between px-5 py-4">
           <div className="flex items-center gap-2">
-            <FileCode size={20} className="text-[#e06c1b]" />
+            <FileCode size={20} className="text-[var(--interactive-accent)]" />
             <h2 className="text-base font-semibold text-[var(--text-normal)] m-0">
               {t('appearance.cssSnippets')}
             </h2>
@@ -121,7 +121,7 @@ export const CssSnippetsModal: React.FC<CssSnippetsModalProps> = ({
             <button
               type="button"
               className={`clickable-icon p-1.5 text-[var(--text-muted)] hover:text-[var(--text-normal)] transition-colors rounded ${
-                loading ? 'animate-spin text-[#e06c1b]' : ''
+                loading ? 'animate-spin text-[var(--interactive-accent)]' : ''
               }`}
               title={t('appearance.reloadSnippets')}
               aria-label={t('appearance.reloadSnippets')}

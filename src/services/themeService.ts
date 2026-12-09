@@ -38,9 +38,45 @@ export function applyBaseTheme(theme: 'system' | 'dark' | 'light') {
 export class ThemeService {
   private static instance: ThemeService | null = null;
   private currentBaseTheme: ThemeMode = 'dark';
+  private themeRun = 0;
+  private snippetsRun = 0;
 
   private constructor() {
     this.setupThemeElement();
+    this.watchHeadOrder();
+  }
+
+  private isUserStyle(node: Node): boolean {
+    return (
+      node instanceof HTMLStyleElement &&
+      (node.id === ACTIVE_THEME_STYLE_ID || node.classList.contains('urano-css-snippet'))
+    );
+  }
+
+  /**
+   * Moves the theme and then the snippets to the end of <head>, so they override the
+   * app's own CSS at equal specificity (app CSS → theme → snippets, as in Obsidian).
+   * Without this, styles Vite or lazy chunks add later would win over the theme.
+   */
+  private keepUserStylesLast(): void {
+    const head = document.head;
+    const theme = document.getElementById(ACTIVE_THEME_STYLE_ID);
+    const snippets = Array.from(head.querySelectorAll<HTMLStyleElement>('style.urano-css-snippet'));
+    const wanted = [theme, ...snippets].filter((el): el is HTMLElement => !!el);
+    if (wanted.length === 0) return;
+    const tail = Array.from(head.children).slice(-wanted.length);
+    if (tail.every((el, i) => el === wanted[i])) return;
+    for (const el of wanted) head.appendChild(el);
+  }
+
+  private watchHeadOrder(): void {
+    if (typeof MutationObserver === 'undefined') return;
+    new MutationObserver((mutations) => {
+      const foreignAdded = mutations.some((m) =>
+        Array.from(m.addedNodes).some((n) => n instanceof HTMLElement && !this.isUserStyle(n))
+      );
+      if (foreignAdded) this.keepUserStylesLast();
+    }).observe(document.head, { childList: true });
   }
 
   public static getInstance(): ThemeService {
@@ -125,6 +161,7 @@ export class ThemeService {
     if (el.textContent !== css) {
       el.textContent = css;
     }
+    this.keepUserStylesLast();
   }
 
   /**
@@ -149,23 +186,26 @@ export class ThemeService {
 
   /**
    * Loads and applies an installed theme by name, or resets to default if empty.
+   * Only the latest call applies: an older call that finishes later is ignored.
    */
   public async applyThemeByName(vaultPath: string, themeName: string): Promise<void> {
+    const run = ++this.themeRun;
     if (!themeName) {
       this.setActiveThemeCss('');
       return;
     }
     if (!vaultPath) return;
 
+    let css = '';
     try {
       const configDir = getConfigFolder(useSettingsStore.getState().settings);
       const { invoke } = await import('@tauri-apps/api/core');
-      const css = await invoke<string>('read_theme_css', { vaultPath, themeName, configDir });
-      this.setActiveThemeCss(css);
+      css = await invoke<string>('read_theme_css', { vaultPath, themeName, configDir });
     } catch (err) {
       console.warn(`[Urano Theme] Could not load theme "${themeName}":`, err);
-      this.setActiveThemeCss('');
     }
+    if (run !== this.themeRun) return;
+    this.setActiveThemeCss(css);
   }
   /**
    * Scans .urano/snippets and .urano/snippets for *.css snippets.
@@ -193,58 +233,62 @@ export class ThemeService {
   }
 
   /**
-   * Injects active snippets into <style class="urano-css-snippet" data-snippet="..."> tags.
+   * Injects active snippets into <style class="urano-css-snippet" data-snippet="..."> tags,
+   * one per snippet. Only the latest call applies, so calls that overlap (for example the
+   * startup settings and then the vault settings) cannot leave stale or duplicate tags.
    */
   public async applySnippets(vaultPath: string, enabledNames: string[]): Promise<void> {
-    const existing = document.querySelectorAll<HTMLStyleElement>('style.urano-css-snippet');
-    const existingMap = new Map<string, HTMLStyleElement>();
-    existing.forEach((el) => {
+    const run = ++this.snippetsRun;
+    const activeSet = new Set(enabledNames);
+    const kept = new Set<string>();
+    document.querySelectorAll<HTMLStyleElement>('style.urano-css-snippet').forEach((el) => {
       const name = el.getAttribute('data-snippet');
-      if (name) existingMap.set(name, el);
+      if (!name || !activeSet.has(name) || kept.has(name)) el.remove();
+      else kept.add(name);
     });
 
-    const activeSet = new Set(enabledNames);
-
-    // Remove no longer enabled
-    for (const [name, el] of existingMap.entries()) {
-      if (!activeSet.has(name)) {
-        el.remove();
-        existingMap.delete(name);
-      }
-    }
-
     if (!vaultPath || enabledNames.length === 0) return;
+
+    const findTag = (name: string) =>
+      Array.from(document.querySelectorAll<HTMLStyleElement>('style.urano-css-snippet')).find(
+        (el) => el.getAttribute('data-snippet') === name
+      );
 
     try {
       const configDir = getConfigFolder(useSettingsStore.getState().settings);
       const { invoke } = await import('@tauri-apps/api/core');
       for (const name of enabledNames) {
+        let css: string | null = null;
         try {
-          const css = await invoke<string>('read_snippet_css', {
+          css = await invoke<string>('read_snippet_css', {
             vaultPath,
             snippetName: name,
             configDir,
           });
-          let el = existingMap.get(name);
-          if (!el) {
-            el = document.createElement('style');
-            el.className = 'urano-css-snippet';
-            el.setAttribute('data-snippet', name);
-            el.type = 'text/css';
-            document.head.appendChild(el);
-          }
-          if (el.textContent !== css) {
-            el.textContent = css;
-          }
         } catch (e) {
-          existingMap.get(name)?.remove();
-          existingMap.delete(name);
           console.warn(`[Urano Snippets] Failed to load snippet "${name}":`, e);
+        }
+        if (run !== this.snippetsRun) return;
+        let el = findTag(name);
+        if (css === null) {
+          el?.remove();
+          continue;
+        }
+        if (!el) {
+          el = document.createElement('style');
+          el.className = 'urano-css-snippet';
+          el.setAttribute('data-snippet', name);
+          el.type = 'text/css';
+          document.head.appendChild(el);
+        }
+        if (el.textContent !== css) {
+          el.textContent = css;
         }
       }
     } catch (err) {
       console.warn('[Urano Snippets] Error applying snippets:', err);
     }
+    if (run === this.snippetsRun) this.keepUserStylesLast();
   }
 }
 

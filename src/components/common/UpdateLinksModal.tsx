@@ -89,7 +89,7 @@ export const UpdateLinksModal: React.FC<UpdateLinksModalProps> = ({
         <div className="mt-6 flex items-center justify-end gap-2">
           <button
             onClick={onAlwaysUpdate}
-            className="px-3.5 py-1.5 bg-[#e06c1b] hover:bg-[#ea7e31] text-white text-xs font-medium rounded transition-colors shadow-sm outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-orange-400"
+            className="px-3.5 py-1.5 bg-[var(--interactive-accent)] hover:bg-[var(--interactive-accent-hover)] text-white text-xs font-medium rounded transition-colors shadow-sm outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--interactive-accent)]"
           >
             {t('updateLinks.alwaysUpdate')}
           </button>

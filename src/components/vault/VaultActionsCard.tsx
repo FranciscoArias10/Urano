@@ -37,7 +37,7 @@ export const VaultActionsCard: React.FC<VaultActionsCardProps> = ({
         <button
           type="button"
           onClick={onCreateClick}
-          className="bg-[#e06c1b] hover:brightness-110 text-white font-medium text-[13px] rounded-[5px] h-[32px] px-4 whitespace-nowrap inline-flex items-center justify-center min-w-[86px] transition-all cursor-pointer text-center"
+          className="bg-[var(--interactive-accent)] hover:brightness-110 text-white font-medium text-[13px] rounded-[5px] h-[32px] px-4 whitespace-nowrap inline-flex items-center justify-center min-w-[86px] transition-all cursor-pointer text-center"
         >
           {t('vaultManager.options.buttonCreate')}
         </button>

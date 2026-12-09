@@ -71,7 +71,7 @@ export const ExcludedFilesModal: React.FC<ExcludedFilesModalProps> = ({ isOpen, 
           />
           <button
             type="submit"
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#e06c1b] hover:bg-[#ea7e31] text-white text-[13px] font-medium rounded-[6px] transition-colors cursor-pointer outline-none"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--interactive-accent)] hover:bg-[var(--interactive-accent-hover)] text-white text-[13px] font-medium rounded-[6px] transition-colors cursor-pointer outline-none"
           >
             <Plus size={14} />
             <span>{t('files.addFilter')}</span>

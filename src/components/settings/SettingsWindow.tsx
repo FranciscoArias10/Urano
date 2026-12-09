@@ -40,15 +40,15 @@ export const SettingsWindow: React.FC = () => {
   const [showLogs, setShowLogs] = useState(false);
   const showNotice = useNoticeStore((s) => s.showNotice);
 
-  const settingsWindowTitle = useMemo(() => {
-    let vName = activeVaultName || (activeVault ? activeVault.split(/[\\/]/).filter(Boolean).pop() : '') || '';
-    if (!vName && typeof window !== 'undefined') {
-      const urlParams = new URLSearchParams(window.location.search);
-      vName = urlParams.get('vault') || '';
-    }
-    const baseTitle = t('settings.windowTitle');
-    return vName ? `${baseTitle} - ${vName} - Urano` : `${baseTitle} - Urano`;
-  }, [activeVault, activeVaultName, t]);
+  // Not memoized on `t`: useT() returns the same function in every language, so a memo
+  // would keep the title from before the dictionary loaded ("Settings" instead of
+  // "Preferencias"). useT() re-renders this component when the language changes.
+  let vName = activeVaultName || (activeVault ? activeVault.split(/[\\/]/).filter(Boolean).pop() : '') || '';
+  if (!vName && typeof window !== 'undefined') {
+    vName = new URLSearchParams(window.location.search).get('vault') || '';
+  }
+  const baseTitle = t('settings.windowTitle');
+  const settingsWindowTitle = vName ? `${baseTitle} - ${vName} - Urano` : `${baseTitle} - Urano`;
 
   // Window title synchronization
   useEffect(() => {

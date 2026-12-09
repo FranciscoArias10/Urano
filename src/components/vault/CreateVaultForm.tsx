@@ -90,7 +90,7 @@ export const CreateVaultForm: React.FC<CreateVaultFormProps> = ({ onBack, onSubm
             setError(null);
           }}
           placeholder={t('vaultManager.createForm.vaultNamePlaceholder')}
-          className="w-[170px] bg-[var(--interactive-normal)] border border-urano-border focus:border-[#e06c1b] rounded-[5px] px-3 py-1.5 text-[13px] text-urano-text outline-none transition-colors"
+          className="w-[170px] bg-[var(--interactive-normal)] border border-urano-border focus:border-[var(--interactive-accent)] rounded-[5px] px-3 py-1.5 text-[13px] text-urano-text outline-none transition-colors"
         />
       </div>
 
@@ -135,7 +135,7 @@ export const CreateVaultForm: React.FC<CreateVaultFormProps> = ({ onBack, onSubm
           type="button"
           disabled={isSubmitting}
           onClick={handleCreate}
-          className="bg-[#e06c1b] hover:brightness-110 text-white font-medium text-[13px] rounded-[5px] h-[32px] px-6 whitespace-nowrap inline-flex items-center justify-center min-w-[100px] transition-all cursor-pointer text-center disabled:opacity-50"
+          className="bg-[var(--interactive-accent)] hover:brightness-110 text-white font-medium text-[13px] rounded-[5px] h-[32px] px-6 whitespace-nowrap inline-flex items-center justify-center min-w-[100px] transition-all cursor-pointer text-center disabled:opacity-50"
         >
           {t('vaultManager.options.buttonCreate')}
         </button>

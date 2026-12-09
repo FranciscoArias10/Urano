@@ -157,7 +157,7 @@ export const CommunityThemesModal: React.FC<CommunityThemesModalProps> = ({
         {/* Header */}
         <div className="modal-header flex items-center justify-between px-6 py-4">
           <div className="flex items-center gap-2.5">
-            <Palette size={20} className="text-[#e06c1b]" />
+            <Palette size={20} className="text-[var(--interactive-accent)]" />
             <h2 className="text-base font-semibold text-[var(--text-normal)] m-0">
               {t('appearance.communityGallery')}
             </h2>
@@ -207,7 +207,7 @@ export const CommunityThemesModal: React.FC<CommunityThemesModalProps> = ({
         <div className="flex-1 overflow-y-auto p-6">
           {loading && themes.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-64 gap-3 text-urano-muted">
-              <Loader2 size={32} className="animate-spin text-[#e06c1b]" />
+              <Loader2 size={32} className="animate-spin text-[var(--interactive-accent)]" />
               <p className="text-sm">{t('appearance.loadingCommunityThemes')}</p>
             </div>
           ) : error ? (
@@ -243,7 +243,7 @@ export const CommunityThemesModal: React.FC<CommunityThemesModalProps> = ({
                     key={th.repo}
                     className={`flex flex-col rounded-xl overflow-hidden bg-[var(--background-primary)] border transition-all duration-150 ${
                       isActive
-                        ? 'border-[#e06c1b] ring-1 ring-[#e06c1b]'
+                        ? 'border-[var(--interactive-accent)] ring-1 ring-[var(--interactive-accent)]'
                         : 'border-[var(--background-modifier-border)] hover:border-[var(--background-modifier-border-hover)]'
                     }`}
                   >
@@ -266,7 +266,7 @@ export const CommunityThemesModal: React.FC<CommunityThemesModalProps> = ({
                           {th.name}
                         </span>
                         {isActive && (
-                          <span className="flex items-center gap-1 text-[11px] bg-[#e06c1b] text-white px-2 py-0.5 rounded-full font-medium shadow">
+                          <span className="flex items-center gap-1 text-[11px] bg-[var(--interactive-accent)] text-white px-2 py-0.5 rounded-full font-medium shadow">
                             <Check size={12} />
                             {t('appearance.themeInUse')}
                           </span>
@@ -296,7 +296,7 @@ export const CommunityThemesModal: React.FC<CommunityThemesModalProps> = ({
 
                       <div className="pt-2 border-t border-[var(--background-modifier-border)] flex items-center justify-end">
                         {isActive ? (
-                          <span className="text-xs text-[#e06c1b] font-medium py-1 px-2">
+                          <span className="text-xs text-[var(--interactive-accent)] font-medium py-1 px-2">
                             {t('appearance.installed')}
                           </span>
                         ) : isInstalled ? (
@@ -311,7 +311,7 @@ export const CommunityThemesModal: React.FC<CommunityThemesModalProps> = ({
                           <button
                             type="button"
                             disabled={isInstalling}
-                            className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md bg-[#e06c1b] hover:bg-[#cc5f14] text-white font-medium transition-colors disabled:opacity-50"
+                            className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md bg-[var(--interactive-accent)] hover:bg-[var(--interactive-accent-hover)] text-white font-medium transition-colors disabled:opacity-50"
                             onClick={() => void handleInstallAndUse(th)}
                           >
                             {isInstalling ? (

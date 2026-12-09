@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useMemo, useState, useCallback } from 'react';
 import ForceGraph from 'force-graph';
 import { useVaultStore } from '../../stores/vaultStore';
-import { useSettingsStore } from '../../stores/settingsStore';
+import { URANO_ACCENT, useSettingsStore } from '../../stores/settingsStore';
 import { useT } from '../../stores/localeStore';
 import { Settings, Wand2 } from 'lucide-react';
 import {
@@ -229,8 +229,11 @@ export const GraphView: React.FC<GraphViewProps> = ({ onSelectNote, onClose }) =
         if (isHovered) {
           ctx.beginPath();
           ctx.arc(n.x, n.y, r + 3, 0, 2 * Math.PI, false);
-          ctx.fillStyle = 'rgba(224, 108, 27, 0.35)';
+          ctx.save();
+          ctx.globalAlpha = 0.35;
+          ctx.fillStyle = useSettingsStore.getState().settings.accentColor || URANO_ACCENT;
           ctx.fill();
+          ctx.restore();
         }
 
         const baseColor =
@@ -245,7 +248,9 @@ export const GraphView: React.FC<GraphViewProps> = ({ onSelectNote, onClose }) =
         if (n.kind === 'ghost') ctx.globalAlpha = 0.5;
         ctx.beginPath();
         ctx.arc(n.x, n.y, r, 0, 2 * Math.PI, false);
-        ctx.fillStyle = isHovered ? '#e06c1b' : baseColor;
+        ctx.fillStyle = isHovered
+          ? useSettingsStore.getState().settings.accentColor || URANO_ACCENT
+          : baseColor;
         ctx.fill();
         ctx.restore();
 
