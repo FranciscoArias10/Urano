@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { VAULT_WELCOME_OPENED_EVENT, VAULT_ITEM_DELETED_EVENT } from '../stores/vaultStore';
 import type { TabItem } from '../components/tabs/TabBar';
 import type { ViewMode } from '../components/layout/ViewHeader';
@@ -15,6 +15,8 @@ import { makeTabId } from './tabUtils';
 
 interface TabFileEventsOptions {
   t: ReturnType<typeof useT>;
+  tabsRef: React.MutableRefObject<TabItem[]>;
+  activeTabId: string;
   setTabs: React.Dispatch<React.SetStateAction<TabItem[]>>;
   setActiveTabId: React.Dispatch<React.SetStateAction<string>>;
   setNavHistory: React.Dispatch<React.SetStateAction<Record<string, TabHistoryEntry>>>;
@@ -27,6 +29,8 @@ interface TabFileEventsOptions {
 /** Keeps tabs and navigation history in step with renamed, deleted and welcome files. */
 export function useTabFileEvents({
   t,
+  tabsRef,
+  activeTabId,
   setTabs,
   setActiveTabId,
   setNavHistory,
@@ -35,6 +39,9 @@ export function useTabFileEvents({
   selectFile,
   closeActiveFile,
 }: TabFileEventsOptions): void {
+  const activeTabIdRef = useRef(activeTabId);
+  activeTabIdRef.current = activeTabId;
+
   // Keep tabs and navigation history pointing at the new path when a file is renamed
   // (sidebar inline rename, editor title rename, or folder rename). Runs before the store
   // re-points activeFile, so the tab sync effect below updates the existing tab instead of
@@ -64,41 +71,44 @@ export function useTabFileEvents({
       const deletedPath = (e as CustomEvent<{ path?: string }>).detail?.path;
       if (!deletedPath) return;
       const normDeleted = normalizePath(deletedPath).toLowerCase();
-      setTabs((prev) => {
-        const isDeletedTab = (fp?: string) => {
-          if (!fp) return false;
-          if (isSamePath(fp, deletedPath)) return true;
-          return normalizePath(fp).toLowerCase().startsWith(`${normDeleted}/`);
+      const isDeletedTab = (fp?: string) => {
+        if (!fp) return false;
+        if (isSamePath(fp, deletedPath)) return true;
+        return normalizePath(fp).toLowerCase().startsWith(`${normDeleted}/`);
+      };
+
+      // Decide here, not inside state updaters: React may run updaters later, and the
+      // selectFile below must happen now, before callers (e.g. Note composer merge)
+      // open their own file after deleteItem resolves.
+      const current = tabsRef.current;
+      if (!current.some((tab) => isDeletedTab(tab.filePath))) return;
+      const remaining = current.filter((tab) => !isDeletedTab(tab.filePath));
+
+      if (remaining.length === 0) {
+        const emptyTab: TabItem = {
+          id: makeTabId(),
+          type: 'empty',
+          title: t('tabs.newTabLabel') || 'Nueva pestaña',
         };
-        if (!prev.some((tab) => isDeletedTab(tab.filePath))) {
-          return prev;
-        }
-        const remaining = prev.filter((tab) => !isDeletedTab(tab.filePath));
-        if (remaining.length === 0) {
-          const emptyId = makeTabId();
-          setActiveTabId(emptyId);
-          setNavHistory({});
-          return [
-            {
-              id: emptyId,
-              type: 'empty',
-              title: t('tabs.newTabLabel') || 'Nueva pestaña',
-            },
-          ];
-        }
-        setNavHistory((hist) => pruneHistoryForTabs(hist, remaining.map((tab) => tab.id)));
-        setActiveTabId((currId) => {
-          if (remaining.some((tab) => tab.id === currId)) return currId;
-          const next = remaining[remaining.length - 1];
-          if (next.filePath && next.type !== 'empty' && next.type !== 'graph') {
-            void selectFile(next.filePath);
-          } else {
-            void closeActiveFile();
-          }
-          return next.id;
+        setTabs((prev) => {
+          const left = prev.filter((tab) => !isDeletedTab(tab.filePath));
+          return left.length > 0 ? left : [emptyTab];
         });
-        return remaining;
-      });
+        setActiveTabId(emptyTab.id);
+        setNavHistory({});
+        return;
+      }
+
+      setTabs((prev) => prev.filter((tab) => !isDeletedTab(tab.filePath)));
+      setNavHistory((hist) => pruneHistoryForTabs(hist, remaining.map((tab) => tab.id)));
+      if (remaining.some((tab) => tab.id === activeTabIdRef.current)) return;
+      const next = remaining[remaining.length - 1];
+      setActiveTabId(next.id);
+      if (next.filePath && next.type !== 'empty' && next.type !== 'graph') {
+        void selectFile(next.filePath);
+      } else {
+        void closeActiveFile();
+      }
     };
 
     window.addEventListener(VAULT_WELCOME_OPENED_EVENT, onWelcomeOpened);

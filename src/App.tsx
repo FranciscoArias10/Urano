@@ -58,7 +58,11 @@ import {
   createNoopShortcutHandlers,
   type ShortcutHandlers,
 } from './app/useGlobalShortcuts';
-import { useDriveAutoSync, useFileRecoveryTicker } from './app/useBackgroundTasks';
+import {
+  useDriveAutoSync,
+  useFileRecoveryTicker,
+  useReloadFilesRewrittenElsewhere,
+} from './app/useBackgroundTasks';
 import { useTabPersistence } from './app/useTabPersistence';
 import { useMainWindowLifecycle } from './app/useMainWindowLifecycle';
 import { useTabFileEvents } from './app/useTabFileEvents';
@@ -322,6 +326,8 @@ const MainApp: React.FC = () => {
   // Keep tabs and history pointing at renamed files, prune deleted ones, open welcome notes in Live Preview
   useTabFileEvents({
     t,
+    tabsRef,
+    activeTabId,
     setTabs,
     setActiveTabId,
     setNavHistory,
@@ -416,6 +422,9 @@ const MainApp: React.FC = () => {
 
   // Periodic File Recovery snapshot ticker (recordSnapshot enforces fileRecoveryInterval internally)
   useFileRecoveryTicker(corePlugins, activeVault);
+
+  // Reload notes restored from File Recovery in the standalone Settings window
+  useReloadFilesRewrittenElsewhere();
 
   // Opening files into tabs, tab <-> activeFile sync, and per-tab back / forward history
   const {
@@ -857,11 +866,13 @@ const MainApp: React.FC = () => {
           <div className="flex-1 overflow-hidden relative">
             {activeTabId === 'workspace-graph-view' || activeTab?.type === 'graph' ? (
               <GraphView onSelectNote={handleOpenFile} />
-            ) : activeFile?.toLowerCase().endsWith('.canvas') || activeTab?.type === 'canvas' ? (
+            ) : (activeFile ? activeFile.toLowerCase().endsWith('.canvas') : activeTab?.type === 'canvas') ? (
+              // The open file decides the view; the tab type is only a fallback, because
+              // right after activeFile changes the active tab can still be the previous one.
               <CanvasView filePath={activeFile || activeTab?.filePath || ''} />
-            ) : activeFile?.toLowerCase().endsWith('.base') || activeTab?.type === 'base' ? (
+            ) : (activeFile ? activeFile.toLowerCase().endsWith('.base') : activeTab?.type === 'base') ? (
               <BaseView filePath={activeFile || activeTab?.filePath || ''} />
-            ) : (activeFile && isImagePath(activeFile)) || activeTab?.type === 'image' ? (
+            ) : (activeFile ? isImagePath(activeFile) : activeTab?.type === 'image') ? (
               <ImageView filePath={activeFile || activeTab?.filePath || ''} />
             ) : activeFile ? (
               <EditorErrorBoundary

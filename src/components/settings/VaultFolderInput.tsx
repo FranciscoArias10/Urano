@@ -1,11 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
 import { Folder, Search, X } from 'lucide-react';
 import type { FileItem } from '../../types';
-import { useVaultStore } from '../../stores/vaultStore';
-import { useSettingsStore } from '../../stores/settingsStore';
 import { useT } from '../../stores/localeStore';
 import { normalizePath } from '../../utils/pathUtils';
+import { useSettingsVaultTree } from './useSettingsVaultTree';
 
 export interface VaultFolderInputProps {
   value: string;
@@ -51,14 +49,7 @@ export const VaultFolderInput: React.FC<VaultFolderInputProps> = ({
   emptyText,
 }) => {
   const t = useT();
-  const fileTree = useVaultStore((s) => s.fileTree);
-  const activeVault = useVaultStore((s) => s.activeVault);
-  const settingsVaultPath = useSettingsStore((s) => s.vaultPath);
-  const detectAll = useSettingsStore((s) => s.settings.detectAllFileExtensions);
-  const configDir = useSettingsStore((s) => s.settings.configFolderOverride) || '.urano';
-
-  const resolvedVaultPath = settingsVaultPath || activeVault || '';
-  const [fallbackTree, setFallbackTree] = useState<FileItem[]>([]);
+  const { tree: effectiveTree, vaultPath: resolvedVaultPath } = useSettingsVaultTree();
   const [draft, setDraft] = useState(value);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -68,26 +59,6 @@ export const VaultFolderInput: React.FC<VaultFolderInputProps> = ({
   useEffect(() => {
     setDraft(value);
   }, [value]);
-
-  // En ventana independiente de Ajustes `vaultStore.fileTree` puede venir vacío; cargamos carpetas bajo demanda.
-  useEffect(() => {
-    if (fileTree.length > 0 || !resolvedVaultPath) return;
-    let cancelled = false;
-    invoke<FileItem[]>('list_vault_files', {
-      vaultPath: resolvedVaultPath,
-      detectAll,
-      configDir,
-    })
-      .then((items) => {
-        if (!cancelled && Array.isArray(items)) setFallbackTree(items);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [fileTree.length, resolvedVaultPath, detectAll, configDir]);
-
-  const effectiveTree = fileTree.length > 0 ? fileTree : fallbackTree;
 
   const folders = useMemo(() => {
     const collected = collectFolderPaths(effectiveTree, resolvedVaultPath);

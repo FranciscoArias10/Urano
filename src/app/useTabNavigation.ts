@@ -163,47 +163,36 @@ export function useTabNavigation({
     const reuseActiveTab = reuseActiveTabRef.current;
     reuseActiveTabRef.current = false;
 
-    let resolvedTargetTabId = '';
+    // Decide the target leaf outside the setTabs updater: React may run the updater
+    // lazily (during the next render), so an id assigned inside it is not reliably
+    // available here, and the new tab would then never become active.
+    const newTabId = makeTabId();
+    const pickTarget = (list: TabItem[]): { id: string; mode: 'existing' | 'reuse' | 'new' } => {
+      const existing = list.find((t) => isSamePath(t.filePath, activeFile));
+      if (existing) return { id: existing.id, mode: 'existing' };
+      const curTab = list.find((t) => t.id === activeTabId);
+      if (curTab && (reuseActiveTab || !curTab.filePath || curTab.type === 'empty')) {
+        return { id: curTab.id, mode: 'reuse' };
+      }
+      return { id: newTabId, mode: 'new' };
+    };
+    const target = pickTarget(tabsRef.current);
+
     setTabs((prev) => {
-      const existing = prev.find((t) => isSamePath(t.filePath, activeFile));
-      if (existing) {
-        resolvedTargetTabId = existing.id;
+      const { id, mode } = pickTarget(prev);
+      if (mode === 'existing') {
+        return prev.map((t) => (t.id === id ? { ...t, title: fileName, type, isDirty } : t));
+      }
+      if (mode === 'reuse') {
         return prev.map((t) =>
-          t.id === existing.id ? { ...t, title: fileName, type, isDirty } : t
+          t.id === id ? { ...t, filePath: activeFile, title: fileName, type, isDirty } : t
         );
       }
-
-      const curTab = prev.find((t) => t.id === activeTabId);
-      const reusable =
-        reuseActiveTab || (curTab && (!curTab.filePath || curTab.type === 'empty'))
-          ? curTab
-          : undefined;
-      if (reusable) {
-        resolvedTargetTabId = reusable.id;
-        return prev.map((t) =>
-          t.id === reusable.id
-            ? { ...t, filePath: activeFile, title: fileName, type, isDirty }
-            : t
-        );
-      }
-
-      resolvedTargetTabId = makeTabId();
-      return [
-        ...prev,
-        {
-          id: resolvedTargetTabId,
-          type,
-          filePath: activeFile,
-          title: fileName,
-          isDirty,
-        },
-      ];
+      return [...prev, { id, type, filePath: activeFile, title: fileName, isDirty }];
     });
 
-    if (resolvedTargetTabId) {
-      setActiveTabId(resolvedTargetTabId);
-      recordVisit(resolvedTargetTabId, activeFile);
-    }
+    setActiveTabId(target.id);
+    recordVisit(target.id, activeFile);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeFile, activeFileName, isDirty]);
 
