@@ -54,7 +54,7 @@ class MathBlockWidget extends WidgetType {
     }
 
     codeBtn.addEventListener('mouseenter', () => {
-      codeBtn.style.color = '#e06c1b';
+      codeBtn.style.color = 'var(--interactive-accent, #e06c1b)';
       codeBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
     });
     codeBtn.addEventListener('mouseleave', () => {
@@ -179,7 +179,7 @@ class MathInlineWidget extends WidgetType {
 
 // Styling marks for LaTeX source code lines when cursor is inside ($$ ... $$)
 const mathDelimiterMark = Decoration.mark({
-  class: 'cm-math-delimiter text-[#e06c1b] font-bold font-mono',
+  class: 'cm-math-delimiter text-[var(--interactive-accent)] font-bold font-mono',
 });
 const mathVarMark = Decoration.mark({
   class: 'cm-math-var text-[#2dd4bf] font-medium font-mono',
@@ -254,13 +254,13 @@ function buildMathDecorations(state: EditorState): DecorationSet {
 
     if (isInside) {
       // Estado 1: Cursor DENTRO de las líneas $$ ... $$
-      // Delimiter $$ at start in accent color #e06c1b
+      // Delimiter $$ at start in the accent color
       entries.push({ from: start, to: start + 2, deco: mathDelimiterMark });
       // Inner formula lines colored: variables in cian #2dd4bf, exponents, commands
       if (end - 2 > start + 2) {
         tokenizeLatexSource(text.slice(start + 2, end - 2), start + 2, entries);
       }
-      // Delimiter $$ at end in accent color #e06c1b
+      // Delimiter $$ at end in the accent color
       entries.push({ from: end - 2, to: end, deco: mathDelimiterMark });
       // Preview widget placed directly below the closing $$ with </> button
       entries.push({

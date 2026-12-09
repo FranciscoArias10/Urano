@@ -86,7 +86,7 @@ export const VaultSwitcherPopover: React.FC<VaultSwitcherPopoverProps> = ({
               {vault.name}
             </span>
             {isActive && (
-              <Check size={15} className="text-[#e06c1b] shrink-0 ml-2" />
+              <Check size={15} className="text-[var(--interactive-accent)] shrink-0 ml-2" />
             )}
           </button>
         );

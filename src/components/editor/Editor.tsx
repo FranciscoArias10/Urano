@@ -145,6 +145,7 @@ export const Editor: React.FC<EditorProps> = ({
   const zoomHandlerRef = useRef<(info: ImageEmbedInfo, src: string) => void>(() => {});
 
   // Quick font size adjustment via Ctrl + Wheel when baseFontSizeAction is enabled
+  const hasOpenFile = useVaultStore((s) => Boolean(s.activeFile));
   useEffect(() => {
     const el = editorRef.current;
     if (!el) return;
@@ -172,7 +173,8 @@ export const Editor: React.FC<EditorProps> = ({
 
     el.addEventListener('wheel', handleWheel, { passive: false });
     return () => el.removeEventListener('wheel', handleWheel);
-  }, []);
+    // The editor element only exists once a file is open (the empty state returns early)
+  }, [hasOpenFile]);
 
   // Every Live Preview decoration (Source Mode keeps only source-mode wikilinks)
   const buildLivePreviewExtensions = (mode: typeof editorMode) =>

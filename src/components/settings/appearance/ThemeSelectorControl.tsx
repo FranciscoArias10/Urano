@@ -38,7 +38,12 @@ export const ThemeSelectorControl: React.FC<ThemeSelectorControlProps> = ({
   useEffect(() => {
     const onChanged = () => void loadThemes();
     window.addEventListener('urano:themes-changed', onChanged);
-    return () => window.removeEventListener('urano:themes-changed', onChanged);
+    // Themes copied into the themes folder show up when the window regains focus
+    window.addEventListener('focus', onChanged);
+    return () => {
+      window.removeEventListener('urano:themes-changed', onChanged);
+      window.removeEventListener('focus', onChanged);
+    };
   }, [loadThemes]);
 
   const handleOpenFolder = async () => {
@@ -119,7 +124,12 @@ export const InstalledThemesList: React.FC<InstalledThemesListProps> = ({
   useEffect(() => {
     const onChanged = () => void loadThemes();
     window.addEventListener('urano:themes-changed', onChanged);
-    return () => window.removeEventListener('urano:themes-changed', onChanged);
+    // Themes copied into the themes folder show up when the window regains focus
+    window.addEventListener('focus', onChanged);
+    return () => {
+      window.removeEventListener('urano:themes-changed', onChanged);
+      window.removeEventListener('focus', onChanged);
+    };
   }, [loadThemes]);
 
   const handleUninstall = async (name: string) => {
@@ -204,7 +214,12 @@ export const InstalledThemesRow: React.FC<{ vaultPath: string; refreshTrigger?: 
   useEffect(() => {
     const onChanged = () => void loadThemes();
     window.addEventListener('urano:themes-changed', onChanged);
-    return () => window.removeEventListener('urano:themes-changed', onChanged);
+    // Themes copied into the themes folder show up when the window regains focus
+    window.addEventListener('focus', onChanged);
+    return () => {
+      window.removeEventListener('urano:themes-changed', onChanged);
+      window.removeEventListener('focus', onChanged);
+    };
   }, [loadThemes]);
 
   const handleUninstall = async (name: string) => {

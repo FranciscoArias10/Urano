@@ -136,7 +136,7 @@ export const FontPickerModal: React.FC<FontPickerModalProps> = ({
         {/* Header */}
         <div className="modal-header flex items-center justify-between px-6 py-4">
           <div className="flex items-center gap-2.5">
-            <Type size={18} className="text-[#e06c1b]" />
+            <Type size={18} className="text-[var(--interactive-accent)]" />
             <h2 className="text-base font-semibold text-[var(--text-normal)] m-0">
               {targetTitle}
             </h2>
@@ -173,7 +173,7 @@ export const FontPickerModal: React.FC<FontPickerModalProps> = ({
           {query.trim() && (
             <button
               type="submit"
-              className="px-3 py-1.5 bg-[#e06c1b] hover:bg-[#cc5f14] text-white text-xs font-medium rounded transition-colors whitespace-nowrap"
+              className="px-3 py-1.5 bg-[var(--interactive-accent)] hover:bg-[var(--interactive-accent-hover)] text-white text-xs font-medium rounded transition-colors whitespace-nowrap"
             >
               Aplicar
             </button>
@@ -197,7 +197,7 @@ export const FontPickerModal: React.FC<FontPickerModalProps> = ({
           {currentValue && (
             <button
               type="button"
-              className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[#e06c1b] transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--interactive-accent)] transition-colors cursor-pointer"
               onClick={handleResetToDefault}
               title={t('appearance.fontModalReset')}
             >
@@ -213,7 +213,7 @@ export const FontPickerModal: React.FC<FontPickerModalProps> = ({
           <div
             className={`p-3 rounded-lg border transition-all cursor-pointer flex items-center justify-between ${
               !currentValue
-                ? 'bg-[var(--background-modifier-hover)] border-[#e06c1b]'
+                ? 'bg-[var(--background-modifier-hover)] border-[var(--interactive-accent)]'
                 : 'bg-[var(--background-primary)] border-[var(--background-modifier-border)] hover:bg-[var(--background-modifier-hover)]'
             }`}
             onClick={handleResetToDefault}
@@ -226,7 +226,7 @@ export const FontPickerModal: React.FC<FontPickerModalProps> = ({
                 Fuente del sistema / Urano predeterminada
               </div>
             </div>
-            {!currentValue && <Check size={16} className="text-[#e06c1b]" />}
+            {!currentValue && <Check size={16} className="text-[var(--interactive-accent)]" />}
           </div>
 
           {/* List of fonts */}
@@ -237,7 +237,7 @@ export const FontPickerModal: React.FC<FontPickerModalProps> = ({
                 key={font}
                 className={`p-3 rounded-lg border transition-all cursor-pointer flex items-center justify-between ${
                   isSelected
-                    ? 'bg-[var(--background-modifier-hover)] border-[#e06c1b]'
+                    ? 'bg-[var(--background-modifier-hover)] border-[var(--interactive-accent)]'
                     : 'bg-[var(--background-primary)] border-[var(--background-modifier-border)] hover:bg-[var(--background-modifier-hover)]'
                 }`}
                 onClick={() => handleSelectFont(font)}
@@ -256,7 +256,7 @@ export const FontPickerModal: React.FC<FontPickerModalProps> = ({
                     El veloz murciélago hindú comía feliz cardillo y kiwi. 1234567890
                   </div>
                 </div>
-                {isSelected && <Check size={16} className="text-[#e06c1b] flex-shrink-0" />}
+                {isSelected && <Check size={16} className="text-[var(--interactive-accent)] flex-shrink-0" />}
               </div>
             );
           })}

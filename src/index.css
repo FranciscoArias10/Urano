@@ -4,7 +4,7 @@
 @tailwind components;
 @tailwind utilities;
 
-html, body, #root, button, input, select, textarea, .view-header, .workspace-tab-header, .view-header-title, .view-header-title-parent, .view-header-breadcrumb, .workspace-tab-header-inner-title, .inline-title {
+html, body, #root, button, input, select, textarea, .view-header, .workspace-tab-header, .view-header-title, .view-header-title-parent, .view-header-breadcrumb, .workspace-tab-header-inner-title {
   font-family: var(--font-interface);
 }
 
@@ -152,10 +152,11 @@ body {
 /* ========================================================
    Urano Official Theme Variables (.theme-dark)
    Evidence: REA inspection of /usr/lib/urano/urano.asar/app.css
+   Kept at class specificity (no body.theme-dark) so community themes, which
+   declare their variables on .theme-dark / .theme-light, can override them.
    ======================================================== */
 body,
-.theme-dark,
-body.theme-dark {
+.theme-dark {
   color-scheme: dark;
   --highlight-mix-blend-mode: lighten;
   --mono-0: black;
@@ -235,8 +236,7 @@ body.theme-dark {
    Urano Official Theme Variables (.theme-light)
    Evidence: REA inspection of /usr/lib/urano/urano.asar/app.css
    ======================================================== */
-.theme-light,
-body.theme-light {
+.theme-light {
   color-scheme: light;
   --indentation-guide-color: rgba(0, 0, 0, 0.08);
   --indentation-guide-color-active: rgba(0, 0, 0, 0.2);
@@ -1765,7 +1765,8 @@ mark.hl-purple {
   border-bottom: none;
   outline: none;
   background: transparent;
-  font-size: 1.802em;
+  /* Scales with Appearance → Font size, like the note text */
+  font-size: calc(var(--editor-font-size, 16px) * 1.802);
   font-weight: 700;
   color: var(--text-normal);
   line-height: 1.2;
@@ -1773,7 +1774,8 @@ mark.hl-purple {
   width: 100%;
   padding: 0;
   box-sizing: border-box;
-  font-family: var(--font-interface, inherit);
+  /* The note title belongs to the note: it follows the text font, as in Obsidian */
+  font-family: var(--font-text, inherit);
   word-break: break-word;
 }
 

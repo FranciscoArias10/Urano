@@ -12,15 +12,15 @@ export const uranoTheme = EditorView.theme(
       height: '100%',
     },
     '.cm-scroller': {
-      fontFamily: "var(--font-interface, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif)",
+      fontFamily: "var(--font-text, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif)",
       padding: '0.75rem 3rem 40vh 3rem',
       overflow: 'auto',
     },
     '.cm-content': {
       maxWidth: 'var(--file-line-width, 820px)',
       margin: '0 auto',
-      caretColor: '#e06c1b',
-      fontFamily: "var(--font-interface, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif)",
+      caretColor: 'var(--interactive-accent, #e06c1b)',
+      fontFamily: "var(--font-text, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif)",
     },
     '.cm-line': {
       padding: '0.12rem 0',
@@ -29,11 +29,11 @@ export const uranoTheme = EditorView.theme(
       outline: 'none !important',
     },
     '&.cm-focused .cm-cursor': {
-      borderLeftColor: '#e06c1b',
+      borderLeftColor: 'var(--interactive-accent, #e06c1b)',
       borderLeftWidth: '2px',
     },
     '&.cm-focused .cm-selectionBackground, ::selection': {
-      backgroundColor: 'rgba(224, 108, 27, 0.25) !important',
+      backgroundColor: 'color-mix(in srgb, var(--interactive-accent, #e06c1b) 25%, transparent) !important',
     },
     // Gutters only exist when "Show line number" is on (lineNumbers() extension)
     '.cm-gutters': {
@@ -63,7 +63,7 @@ export const uranoHighlightStyle = HighlightStyle.define([
   { tag: t.link, color: 'var(--interactive-accent, #e06c1b)', textDecoration: 'underline' },
   { tag: t.url, color: 'var(--text-accent, #f97316)' },
   // Remove background pill effect from monospace inside code blocks
-  { tag: t.monospace, color: 'var(--color-orange, #e06c1b)', fontFamily: "'JetBrains Mono', 'Fira Code', monospace" },
+  { tag: t.monospace, color: 'var(--color-orange, #e06c1b)', fontFamily: "var(--font-monospace, 'JetBrains Mono', 'Fira Code', monospace)" },
   { tag: t.comment, color: 'var(--text-faint, #78716c)', fontStyle: 'italic' },
   { tag: t.quote, color: 'var(--text-muted, #888888)', fontStyle: 'italic' },
   { tag: t.heading, fontWeight: '700', color: 'var(--text-normal)' },

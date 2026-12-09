@@ -249,7 +249,7 @@ export const CanvasNodeView: React.FC<CanvasNodeViewProps> = ({
     width: '18px',
     height: '18px',
     borderRadius: '50%',
-    background: hasCustomColor ? colorScheme.hex : '#e06c1b',
+    background: hasCustomColor ? colorScheme.hex : 'var(--interactive-accent, #e06c1b)',
     border: '3.5px solid #2f2f2f',
     boxSizing: 'border-box',
     cursor: 'crosshair',
