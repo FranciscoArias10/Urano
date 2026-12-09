@@ -735,7 +735,7 @@ const MainApp: React.FC = () => {
   }
 
   return (
-    <div className="flex flex-col h-full w-full bg-urano-bg text-urano-text overflow-hidden select-none">
+    <div className="app-container flex flex-col h-full w-full bg-urano-bg text-urano-text overflow-hidden select-none">
       {/* Urano Custom Frame Titlebar (rendered in 'custom' / 'Marco de Urano' mode) */}
       {settings.windowFrameStyle === 'custom' && (
         <div
@@ -810,7 +810,7 @@ const MainApp: React.FC = () => {
         {/* ========================================================
             Center Main Workspace (Tabs + Editor / Graph / Canvas / Base)
             ======================================================== */}
-        <main className="flex-1 flex flex-col overflow-hidden bg-urano-bg min-w-0">
+        <main className="workspace-main flex-1 flex flex-col overflow-hidden bg-urano-bg min-w-0">
           {/* Urano TabBar */}
           <TabBar
             tabs={tabs}
@@ -863,7 +863,7 @@ const MainApp: React.FC = () => {
           )}
 
           {/* Tab Content Canvas */}
-          <div className="flex-1 overflow-hidden relative">
+          <div className="workspace-main-content flex-1 overflow-hidden relative">
             {activeTabId === 'workspace-graph-view' || activeTab?.type === 'graph' ? (
               <GraphView onSelectNote={handleOpenFile} />
             ) : (activeFile ? activeFile.toLowerCase().endsWith('.canvas') : activeTab?.type === 'canvas') ? (

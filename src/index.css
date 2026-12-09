@@ -2849,22 +2849,52 @@ body.theme-dark .canvas-node.is-themed .canvas-node-container,
 }
 
 /* ============================================================================
-   Translucent window support (.is-translucent) — Urano 1:1
+   Translucent window (.is-translucent)
+   The native window shows an Acrylic blur (Windows) behind a transparent webview.
+   Window chrome (title bar, ribbon, sidebars, tab bar, Settings nav) lets it show
+   through a partly transparent tint; the editor and Settings content stay opaque
+   for readability. Without the class every rule below is inert (opaque window).
    ============================================================================ */
 body.is-translucent {
+  --background-translucent: color-mix(in srgb, var(--background-secondary) 55%, transparent);
+}
+
+/* index.html paints html/body/#root inline (splash colors), hence !important. */
+html:has(> body.is-translucent),
+body.is-translucent,
+body.is-translucent #root {
+  background-color: transparent !important;
+}
+
+body.is-translucent .app-container,
+body.is-translucent .urano-app,
+body.is-translucent .workspace-main {
   background-color: transparent;
 }
 
-body.is-translucent .side-dock-ribbon {
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  background-color: color-mix(in srgb, var(--background-secondary) 80%, transparent);
+body.is-translucent .titlebar,
+body.is-translucent .side-dock-ribbon,
+body.is-translucent aside.bg-urano-sidebar,
+body.is-translucent .workspace-tab-header-container,
+body.is-translucent .urano-settings-root .vertical-tab-header {
+  background-color: var(--background-translucent);
 }
 
-body.is-translucent aside.bg-urano-sidebar {
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  background-color: color-mix(in srgb, var(--background-secondary) 85%, transparent);
+/* Inner rows of the translucent panels must not stack a second tint on top. */
+body.is-translucent aside.bg-urano-sidebar .bg-urano-sidebar {
+  background-color: transparent;
+}
+
+/* Reading surfaces stay opaque. */
+body.is-translucent .workspace-main > .workspace-main-content {
+  background-color: var(--background-primary);
+}
+
+/* Settings window: transparent shell, opaque content pane. */
+body.is-translucent .mod-settings-window,
+body.is-translucent .urano-settings-root.mod-standalone-window,
+body.is-translucent .urano-settings-root.mod-standalone-window .modal.mod-settings {
+  background: transparent !important;
 }
 
 /* ============================================================================
