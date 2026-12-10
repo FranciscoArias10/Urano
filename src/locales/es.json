@@ -227,7 +227,7 @@
       "otherRibbonItems": "Otros elementos de la barra de herramientas",
       "windowHeading": "Ventana",
       "windowFrameStyle": "Estilo del marco de la ventana",
-      "windowFrameStyleDesc": "Determina el estilo de la barra de título de la ventana de Urano. Es necesario reiniciar la app para que surta efecto.",
+      "windowFrameStyleDesc": "Determina el estilo de la barra de título de la ventana de Urano.",
       "frameUrano": "Marco de Urano",
       "frameNative": "Marco nativo",
       "translucentWindow": "Ventana translúcida",
