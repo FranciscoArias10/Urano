@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, mergeSettings } from './settingsStore';
+import { DEFAULT_SETTINGS, clampZoomLevel, mergeSettings } from './settingsStore';
 
 describe('mergeSettings', () => {
   it('returns the defaults for missing or invalid input', () => {
@@ -44,5 +44,14 @@ describe('mergeSettings', () => {
     const merged = mergeSettings({ fileRecoveryInterval: 99999, communityRestrictedMode: true }) as unknown as Record<string, unknown>;
     expect(merged.fileRecoveryInterval).toBe(1440);
     expect(merged).not.toHaveProperty('communityRestrictedMode');
+  });
+});
+
+describe('clampZoomLevel', () => {
+  it('keeps the zoom inside the slider range and step', () => {
+    expect(clampZoomLevel(160)).toBe(150);
+    expect(clampZoomLevel(50)).toBe(70);
+    expect(clampZoomLevel(112)).toBe(110);
+    expect(mergeSettings({ zoomLevel: 200 }).zoomLevel).toBe(150);
   });
 });

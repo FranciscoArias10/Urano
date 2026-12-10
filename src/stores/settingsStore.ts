@@ -217,6 +217,16 @@ export interface UranoSettings {
 
 export const URANO_ACCENT = '#e06c1b';
 
+/** Global zoom range (percent), shared by the Settings slider, the zoom shortcuts and loading. */
+export const ZOOM_MIN = 70;
+export const ZOOM_MAX = 150;
+export const ZOOM_STEP = 5;
+
+/** Snaps a zoom percentage to the slider's step and range. */
+export function clampZoomLevel(value: number): number {
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(value / ZOOM_STEP) * ZOOM_STEP));
+}
+
 export const DEFAULT_SETTINGS: UranoSettings = {
   autoUpdate: true,
   // Igual que Urano: idioma del sistema si está en el catálogo, si no inglés.
@@ -520,7 +530,7 @@ export function mergeSettings(raw: unknown): UranoSettings {
 
   if (typeof src?.zoomLevel === 'number') {
     const zl = src.zoomLevel <= 2 ? Math.round(src.zoomLevel * 100) : src.zoomLevel;
-    out.zoomLevel = Math.min(150, Math.max(70, Math.round(zl / 5) * 5));
+    out.zoomLevel = clampZoomLevel(zl);
   } else {
     out.zoomLevel = 100;
   }
