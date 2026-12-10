@@ -248,16 +248,30 @@ pub fn request_app_relaunch(app: tauri::AppHandle) {
 }
 
 /// Persists window state, closes secondary windows and restarts the process.
+///
+/// Under `tauri dev` it reloads the main window instead: restarting the process ends the
+/// `tauri dev` session and its Vite server, so the relaunched app could not load any page
+/// ("localhost refused to connect"). A reload still applies the language chosen in Settings.
 #[tauri::command]
 pub fn relaunch_app(app: tauri::AppHandle) {
     use tauri::Manager;
-    mark_main_close_confirmed();
     persist_main_window_state(&app);
     for (label, w) in app.webview_windows() {
         if label != "main" {
             let _ = w.close();
         }
     }
+
+    #[cfg(dev)]
+    {
+        if let Some(main) = app.get_webview_window("main") {
+            if main.reload().is_ok() {
+                return;
+            }
+        }
+    }
+
+    mark_main_close_confirmed();
     app.restart();
 }
 
