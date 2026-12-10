@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { ChevronRight, Check } from 'lucide-react';
 import { clampToViewport } from '../../utils/menuPosition';
+import { useSettingsStore } from '../../stores/settingsStore';
+import { canShowNativeMenus, popupNativeMenu } from '../../utils/nativeMenu';
 
 export interface MenuItemData {
   type?: 'item' | 'separator';
@@ -128,7 +130,47 @@ const MenuItemRow: React.FC<MenuItemRowProps> = ({ item, onTrigger }) => {
   );
 };
 
-export const UranoMenu: React.FC<UranoMenuProps> = ({ x, y, items, onClose, align = 'left' }) => {
+export const UranoMenu: React.FC<UranoMenuProps> = (props) => {
+  const nativeMenus = useSettingsStore((s) => s.settings.nativeMenus);
+  // Read once per menu, so toggling the setting never swaps an open menu's kind.
+  const [useNative] = useState(() => nativeMenus && canShowNativeMenus());
+  const [nativeFailed, setNativeFailed] = useState(false);
+  if (useNative && !nativeFailed) {
+    return <NativeMenu items={props.items} onClose={props.onClose} onError={() => setNativeFailed(true)} />;
+  }
+  return <HtmlMenu {...props} />;
+};
+
+/** "Native menus" setting: shows the items as an operating-system menu at the pointer. */
+const NativeMenu: React.FC<{ items: MenuItemData[]; onClose: () => void; onError: () => void }> = ({
+  items,
+  onClose,
+  onError,
+}) => {
+  const latest = useRef({ items, onClose, onError });
+  latest.current = { items, onClose, onError };
+  useEffect(() => {
+    let cancelled = false;
+    // Deferred so React StrictMode's mount → unmount → mount in dev pops up only one menu.
+    const timer = window.setTimeout(() => {
+      popupNativeMenu(latest.current.items)
+        .then(() => {
+          if (!cancelled) latest.current.onClose();
+        })
+        .catch((err) => {
+          console.warn('[Urano Menu] Native menu unavailable, using the Urano menu:', err);
+          if (!cancelled) latest.current.onError();
+        });
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+  return null;
+};
+
+const HtmlMenu: React.FC<UranoMenuProps> = ({ x, y, items, onClose, align = 'left' }) => {
   const menuRef = useRef<HTMLDivElement>(null);
   const hasTriggeredRef = useRef(false);
   const [coords, setCoords] = useState<{ x: number; y: number }>(() => {
