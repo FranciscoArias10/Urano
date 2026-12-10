@@ -227,7 +227,7 @@
       "otherRibbonItems": "Other ribbon items",
       "windowHeading": "Window",
       "windowFrameStyle": "Window frame style",
-      "windowFrameStyleDesc": "Determines the styling of the title bar of Urano windows. Requires a full restart to take effect.",
+      "windowFrameStyleDesc": "Determines the styling of the title bar of Urano windows.",
       "frameUrano": "Urano frame",
       "frameNative": "Native frame",
       "translucentWindow": "Translucent window",
