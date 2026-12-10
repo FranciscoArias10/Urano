@@ -2,7 +2,7 @@ import React from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { useVaultStore, isNativeVaultFile } from '../stores/vaultStore';
-import { useSettingsStore } from '../stores/settingsStore';
+import { useSettingsStore, clampZoomLevel } from '../stores/settingsStore';
 import type { useT } from '../stores/localeStore';
 import type { useNoticeStore } from '../components/common/Notice';
 import type { TabItem } from '../components/tabs/TabBar';
@@ -252,12 +252,8 @@ export function useNoteCommands({
   const handleAdjustZoom = (mode: 'in' | 'out' | 'reset') => {
     const store = useSettingsStore.getState();
     const cur = store.settings.zoomLevel || 100;
-    const next =
-      mode === 'reset'
-        ? 100
-        : mode === 'in'
-        ? Math.min(200, cur + 10)
-        : Math.max(50, cur - 10);
+    // Same range and step as the Settings slider, so the level survives a restart.
+    const next = mode === 'reset' ? 100 : clampZoomLevel(mode === 'in' ? cur + 10 : cur - 10);
     store.setSetting('zoomLevel', next);
   };
 

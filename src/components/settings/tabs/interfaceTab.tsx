@@ -1,6 +1,12 @@
 /** Settings → Interface: ribbon, tab bar, zoom and window frame. */
 import { Monitor, RotateCcw, ChevronRight } from 'lucide-react';
-import { useSettingsStore, WindowFrameStyle } from '../../../stores/settingsStore';
+import {
+  useSettingsStore,
+  WindowFrameStyle,
+  ZOOM_MIN,
+  ZOOM_MAX,
+  ZOOM_STEP,
+} from '../../../stores/settingsStore';
 import { useVaultStore } from '../../../stores/vaultStore';
 import { invoke } from '@tauri-apps/api/core';
 import { Toggle, Dropdown, Slider } from '../SettingControls';
@@ -79,9 +85,9 @@ export function buildInterfaceTab(c: SettingTabBuildContext): SettingTabDef {
                   <RotateCcw size={15} />
                 </button>
                 <Slider
-                  min={70}
-                  max={150}
-                  step={5}
+                  min={ZOOM_MIN}
+                  max={ZOOM_MAX}
+                  step={ZOOM_STEP}
                   value={settings.zoomLevel}
                   onChange={(v) => setSetting('zoomLevel', v)}
                   format={(v) => `${v}%`}
