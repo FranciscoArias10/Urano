@@ -15,8 +15,18 @@ import {
   indentLess,
   insertNewlineKeepIndent,
 } from '@codemirror/commands';
-import { indentUnit, codeFolding, foldGutter, foldService } from '@codemirror/language';
-import { closeBrackets } from '@codemirror/autocomplete';
+import {
+  indentUnit,
+  codeFolding,
+  foldGutter,
+  foldService,
+  foldNodeProp,
+  LanguageSupport,
+  type LanguageDescription,
+} from '@codemirror/language';
+import { markdown } from '@codemirror/lang-markdown';
+import { getFencedCodeLineSet } from '../../editor/codeRangeUtils';
+import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { liveMarkdownExtension } from '../../editor/liveMarkdown';
 import { mathExtension } from '../../editor/mathExtension';
 import { codeBlockExtension } from '../../editor/codeBlockExtension';
@@ -36,9 +46,48 @@ import { createFrontmatterExtension } from '../../editor/propertiesWidget';
  */
 
 /** Heading / indentation folding (Settings → Editor → Fold heading / Fold indent). */
+/**
+ * Markdown language without its own folding of headings and list items, so that
+ * Settings → Editor → "Fold heading" and "Fold indent" each control their part
+ * (buildFoldingExtensions adds the folds that are turned on).
+ */
+export const createMarkdownLanguage = (codeLanguages: readonly LanguageDescription[]) => {
+  const md = markdown({
+    codeLanguages,
+    extensions: { props: [foldNodeProp.add({ ListItem: () => null })] },
+  });
+  // lang-markdown's support is [htmlTagSupport, headerIndent, ...]: headerIndent is its
+  // heading fold service, which would keep headings foldable with "Fold heading" off.
+  const support = Array.isArray(md.support) ? md.support.filter((_, i) => i !== 1) : md.support;
+  return new LanguageSupport(md.language, support);
+};
+
+const HEADING_RE = /^(#{1,6})\s/;
+
+/** Fold a heading's section: up to the next heading of the same or a higher level. */
+const headingFoldService = foldService.of((state: EditorState, lineStart: number) => {
+  const doc = state.doc;
+  const line = doc.lineAt(lineStart);
+  const match = HEADING_RE.exec(line.text);
+  if (!match) return null;
+  const codeLines = getFencedCodeLineSet(doc);
+  if (codeLines.has(line.number)) return null;
+  const level = match[1].length;
+  let last = line.number;
+  for (let n = line.number + 1; n <= doc.lines; n++) {
+    const next = HEADING_RE.exec(doc.line(n).text);
+    if (next && next[1].length <= level && !codeLines.has(n)) break;
+    last = n;
+  }
+  // Leave the blank lines before the next heading visible
+  while (last > line.number && !doc.line(last).text.trim()) last--;
+  return last > line.number ? { from: line.to, to: doc.line(last).to } : null;
+});
+
 export const buildFoldingExtensions = (foldHeadingEnabled: boolean, foldIndentEnabled: boolean) => {
   if (!foldHeadingEnabled && !foldIndentEnabled) return [];
   const ext: any[] = [codeFolding(), foldGutter()];
+  if (foldHeadingEnabled) ext.push(headingFoldService);
   if (foldIndentEnabled) {
     ext.push(
       foldService.of((state: EditorState, lineStart: number) => {
@@ -282,7 +331,8 @@ export const buildEditorSettingsExtensions = (s: EditorSettingsOptions) => [
     lang: s.language || 'en',
     contenteditable: 'true',
   }),
-  ...(s.autoPairBrackets ? [closeBrackets()] : []),
+  // closeBracketsKeymap: Backspace between an empty pair deletes both characters
+  ...(s.autoPairBrackets ? [closeBrackets(), Prec.high(keymap.of(closeBracketsKeymap))] : []),
   ...(s.autoPairMarkdown ? [markdownAutoPair] : []),
   ...(s.spellcheck ? spellcheckExtension : []),
   ...(s.vimMode ? [createVimExtension()] : []),

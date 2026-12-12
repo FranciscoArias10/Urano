@@ -225,6 +225,7 @@ export function createVimExtension(): Extension {
             switch (key) {
               case 'h':
               case 'ArrowLeft':
+              case 'Backspace':
                 selectCharLeft(view);
                 break;
               case 'l':
@@ -233,7 +234,11 @@ export function createVimExtension(): Extension {
                 break;
               case 'j':
               case 'ArrowDown':
+              case 'Enter':
                 selectLineDown(view);
+                break;
+              case 'Tab':
+                // No-op in Vim; consumed so the editor's Tab keymap doesn't indent
                 break;
               case 'k':
               case 'ArrowUp':
@@ -309,6 +314,7 @@ export function createVimExtension(): Extension {
           switch (key) {
             case 'h':
             case 'ArrowLeft':
+            case 'Backspace':
               cursorCharLeft(view);
               break;
             case 'l':
@@ -317,7 +323,11 @@ export function createVimExtension(): Extension {
               break;
             case 'j':
             case 'ArrowDown':
+            case 'Enter':
               cursorLineDown(view);
+              break;
+            case 'Tab':
+              // No-op in Vim; consumed so the editor's Tab keymap doesn't indent
               break;
             case 'k':
             case 'ArrowUp':
