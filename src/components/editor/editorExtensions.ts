@@ -28,6 +28,7 @@ import { createImageExtension, type ImageEmbedInfo } from '../../editor/imageExt
 import { spellcheckExtension } from '../../editor/spellcheckExtension';
 import { createVimExtension } from '../../editor/vimExtension';
 import { hiddenFrontmatterExtension } from '../../editor/hiddenFrontmatter';
+import { createFrontmatterExtension } from '../../editor/propertiesWidget';
 
 /*
  * CodeMirror extensions of the Markdown editor. Each builder feeds one of the editor's
@@ -325,6 +326,8 @@ export interface LivePreviewOptions {
   zoomHandlerRef: React.MutableRefObject<(info: ImageEmbedInfo, src: string) => void>;
   /** Settings → Editor → Properties in document ("hidden" collapses the frontmatter). */
   propertiesInDocument?: 'visible' | 'hidden' | 'source';
+  /** Core plugin "Properties": when off the frontmatter is shown as YAML, as in the reading view. */
+  propertiesPluginEnabled?: boolean;
 }
 
 // Every Live Preview decoration. Source Mode swaps this for `[]` so the raw
@@ -332,7 +335,13 @@ export interface LivePreviewOptions {
 // of this list: pasting an image must keep working in Source Mode.
 export const buildLivePreviewExtensions = (
   mode: LivePreviewMode,
-  { onWikilinkClick, onOpenInNewTab, zoomHandlerRef, propertiesInDocument }: LivePreviewOptions
+  {
+    onWikilinkClick,
+    onOpenInNewTab,
+    zoomHandlerRef,
+    propertiesInDocument,
+    propertiesPluginEnabled = true,
+  }: LivePreviewOptions
 ): Extension[] =>
   mode === 'source'
     ? [createWikilinksExtension({ onWikilinkClick, sourceMode: true })]
@@ -348,5 +357,9 @@ export const buildLivePreviewExtensions = (
         }),
         formattingClickExtension,
         createWikilinksExtension({ onWikilinkClick, sourceMode: false }),
-        ...(propertiesInDocument === 'hidden' ? [hiddenFrontmatterExtension] : []),
+        propertiesInDocument === 'hidden'
+          ? hiddenFrontmatterExtension
+          : createFrontmatterExtension(
+              propertiesInDocument === 'source' || !propertiesPluginEnabled ? 'source' : 'visible'
+            ),
       ];
