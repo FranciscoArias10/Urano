@@ -3019,9 +3019,10 @@ body.is-translucent .urano-settings-root.mod-standalone-window .modal.mod-settin
 .markdown-rendered.show-indentation-guide li > ul,
 .markdown-rendered.show-indentation-guide li > ol {
   position: relative;
-  border-left: var(--indentation-guide-width, 1px) solid var(--indentation-guide-color);
-  margin-left: 1.2em;
-  padding-left: 0.8em;
+  /* Logical sides so nested lists indent from the right in RTL mode */
+  border-inline-start: var(--indentation-guide-width, 1px) solid var(--indentation-guide-color);
+  margin-inline-start: 1.2em;
+  padding-inline-start: 0.8em;
 }
 
 .markdown-rendered.show-indentation-guide li > ul::before,
@@ -3043,7 +3044,7 @@ body.is-translucent .urano-settings-root.mod-standalone-window .modal.mod-settin
 .show-indentation-guide .markdown-rendered-li.is-nested-list-item::before {
   content: "";
   position: absolute;
-  left: calc(var(--nest-level, 1) * 20px - 10px);
+  inset-inline-start: calc(var(--nest-level, 1) * 20px - 10px);
   top: 0;
   bottom: 0;
   width: var(--indentation-guide-width, 1px);
@@ -3372,7 +3373,7 @@ body.is-translucent .urano-settings-root.mod-standalone-window .modal.mod-settin
 
 .markdown-rendered ul, .markdown-preview-view ul {
   list-style-type: disc;
-  padding-left: 1.5em;
+  padding-inline-start: 1.5em;
   margin: 0.6em 0;
   color: var(--text-normal);
   font-family: var(--font-text, var(--font-interface));
@@ -3384,7 +3385,7 @@ body.is-translucent .urano-settings-root.mod-standalone-window .modal.mod-settin
 
 .markdown-rendered ol, .markdown-preview-view ol {
   list-style-type: decimal;
-  padding-left: 1.5em;
+  padding-inline-start: 1.5em;
   margin: 0.6em 0;
   color: var(--text-normal);
   font-family: var(--font-text, var(--font-interface));

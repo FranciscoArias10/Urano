@@ -138,6 +138,22 @@ const MainApp: React.FC = () => {
     setViewMode(targetMode);
   };
 
+  // Settings → Editor → "Default view for new tabs" / "Default editing mode": a tab
+  // that did not exist before opens in those modes (read when it opens, so changing
+  // the settings applies to the next new tab without restarting).
+  const knownTabIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const ids = new Set(tabs.map((tab) => tab.id));
+    const known = knownTabIdsRef.current;
+    if (known && activeTabId && ids.has(activeTabId) && !known.has(activeTabId)) {
+      const s = useSettingsStore.getState().settings;
+      const editingMode = s.livePreview ? 'live-preview' : 'source';
+      lastEditingModeRef.current = editingMode;
+      setViewMode(s.defaultViewMode === 'preview' ? 'reading' : editingMode);
+    }
+    knownTabIdsRef.current = ids;
+  }, [tabs, activeTabId]);
+
   // When true the next activeFile change navigates the current tab instead of
   // opening a new one (Urano navigates the leaf in place).
   const reuseActiveTabRef = useRef(false);

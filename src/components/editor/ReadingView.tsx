@@ -1063,7 +1063,8 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
                           data-level={item.level}
                           style={
                             {
-                              marginLeft: item.level > 0 ? `${item.level * 20}px` : undefined,
+                              // Logical side: nested items indent from the right in RTL mode
+                              marginInlineStart: item.level > 0 ? `${item.level * 20}px` : undefined,
                               '--nest-level': item.level,
                             } as React.CSSProperties
                           }

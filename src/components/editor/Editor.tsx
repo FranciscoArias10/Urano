@@ -13,7 +13,6 @@ import {
   history,
   deleteLine,
 } from '@codemirror/commands';
-import { markdown } from '@codemirror/lang-markdown';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { languages } from '@codemirror/language-data';
 import { uranoTheme, uranoSyntax } from '../../editor/theme';
@@ -55,6 +54,7 @@ import {
   createIndentGuidesExtension,
   buildEditorSettingsExtensions,
   createBaseKeymap,
+  createMarkdownLanguage,
   buildLivePreviewExtensions as createLivePreviewExtensions,
 } from './editorExtensions';
 import { createEditorCommands } from './editorCommands';
@@ -425,7 +425,7 @@ export const Editor: React.FC<EditorProps> = ({
       extensions: [
         history(),
         createBaseKeymap(),
-        markdown({ codeLanguages: languages }),
+        createMarkdownLanguage(languages),
         uranoTheme,
         uranoSyntax,
         // Dynamic Compartments for Live Preview, Line Numbers, Folding, Line Length, Indent Guides, RTL & Settings
