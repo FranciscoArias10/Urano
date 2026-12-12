@@ -10,6 +10,7 @@ import { Range } from '@codemirror/state';
 import { invoke } from '@tauri-apps/api/core';
 import { t } from '../locales/i18n';
 import { getFencedCodeLineSet } from './codeRangeUtils';
+import { frontmatterLineRange } from './frontmatter';
 
 export function openExternalUrl(url: string): void {
   const clean = (url || '').trim();
@@ -69,7 +70,6 @@ const h4Line = Decoration.line({ class: 'cm-h4-line' });
 const h5Line = Decoration.line({ class: 'cm-h5-line' });
 const h6Line = Decoration.line({ class: 'cm-h6-line' });
 const blockquoteLine = Decoration.line({ class: 'cm-blockquote-line' });
-const hrLine = Decoration.line({ class: 'cm-hr-line' });
 
 // Horizontal Rule Widget (<hr class="cm-hr">)
 class HrWidget extends WidgetType {
@@ -192,13 +192,15 @@ export const liveMarkdownExtension = ViewPlugin.fromClass(
       const sel = view.state.selection.main;
       const doc = view.state.doc;
       const codeLines = getFencedCodeLineSet(doc);
+      // The YAML frontmatter is not Markdown (propertiesWidget.ts renders it)
+      const frontmatter = frontmatterLineRange(doc);
 
       for (const { from, to } of view.visibleRanges) {
         let pos = from;
         while (pos <= to) {
           if (pos > doc.length) break;
           const line = doc.lineAt(pos);
-          if (codeLines.has(line.number)) {
+          if (codeLines.has(line.number) || (frontmatter && line.number <= frontmatter.toLine)) {
             pos = line.to + 1;
             continue;
           }
@@ -256,14 +258,13 @@ export const liveMarkdownExtension = ViewPlugin.fromClass(
             const markLen = text.startsWith('> ') ? 2 : 1;
             widgets.push(blockquoteMarker.range(line.from, line.from + markLen));
           } else if (/^(---|\*\*\*|___)$/.test(trimmed)) {
+            // With the cursor on it, the raw `---` is shown so it can be edited
             if (!isCursorOnLine && line.from < line.to) {
               widgets.push(
                 Decoration.replace({
                   widget: new HrWidget(),
                 }).range(line.from, line.to)
               );
-            } else {
-              widgets.push(hrLine.range(line.from));
             }
             pos = line.to + 1;
             continue;

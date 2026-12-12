@@ -119,6 +119,9 @@ export const Editor: React.FC<EditorProps> = ({
   const autoPairMarkdown = useSettingsStore((st) => st.settings.autoPairMarkdown);
   const vimMode = useSettingsStore((st) => st.settings.vimMode);
   const propertiesInDocument = useSettingsStore((st) => st.settings.propertiesInDocument);
+  const propertiesPluginEnabled = Boolean(
+    useSettingsStore((st) => st.settings.corePlugins.properties)
+  );
   const backlinkPluginEnabled = Boolean(
     useSettingsStore((st) => st.settings.corePlugins.backlink)
   );
@@ -183,6 +186,7 @@ export const Editor: React.FC<EditorProps> = ({
       onOpenInNewTab,
       zoomHandlerRef,
       propertiesInDocument,
+      propertiesPluginEnabled,
     });
 
   // Floating [[ Wikilink suggestion autocompletion state
@@ -572,7 +576,7 @@ export const Editor: React.FC<EditorProps> = ({
       ),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editorMode, propertiesInDocument]);
+  }, [editorMode, propertiesInDocument, propertiesPluginEnabled]);
 
   // Apply Settings → Editor changes live (CodeMirror 6 compartment reconfigure)
   useEffect(() => {
