@@ -1673,8 +1673,10 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     const latestState = get();
     const movedPairs = buildMovedFilePairs(latestState.fileTree, sourcePath, newPath);
     const alwaysUpdate = useSettingsStore.getState().settings.alwaysUpdateLinks;
+    // Scanned even with "Always update internal links" off: then the user is asked
+    // (as when renaming a note) instead of the links silently breaking
     const scanResult =
-      activeVault && alwaysUpdate && movedPairs.length > 0
+      activeVault && movedPairs.length > 0
         ? await scanFolderLinkRefactor(activeVault, movedPairs, (fp) =>
             remapPathPrefix(fp, sourcePath, newPath)
           )
@@ -1697,8 +1699,19 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     get().remapVaultBookmarks(sourcePath, newPath);
 
     if (scanResult && scanResult.changes.length > 0) {
-      await applyLinkChanges(scanResult.changes, movedPairs);
-      notifyLinksUpdated(scanResult);
+      const update =
+        alwaysUpdate ||
+        (await confirmDialog(
+          t('vault.confirmUpdateLinks', {
+            links: scanResult.totalLinks,
+            files: scanResult.totalFiles,
+          }),
+          { kind: 'info' }
+        ));
+      if (update) {
+        await applyLinkChanges(scanResult.changes, movedPairs);
+        notifyLinksUpdated(scanResult);
+      }
     }
 
     await get().refreshTree();
@@ -2045,8 +2058,10 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     const { fileTree, activeFile, notesContentMap, activeVault, vaultName } = get();
     const movedPairs = buildMovedFilePairs(fileTree, oldPath, newPath);
     const alwaysUpdate = useSettingsStore.getState().settings.alwaysUpdateLinks;
+    // Scanned even with "Always update internal links" off: then the user is asked
+    // (as when renaming a note) instead of the links silently breaking
     const scanResult =
-      activeVault && alwaysUpdate && movedPairs.length > 0
+      activeVault && movedPairs.length > 0
         ? await scanFolderLinkRefactor(activeVault, movedPairs, (fp) =>
             remapPathPrefix(fp, oldPath, newPath)
           )
@@ -2061,8 +2076,19 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     get().remapVaultBookmarks(oldPath, newPath);
 
     if (scanResult && scanResult.changes.length > 0) {
-      await applyLinkChanges(scanResult.changes, movedPairs);
-      notifyLinksUpdated(scanResult);
+      const update =
+        alwaysUpdate ||
+        (await confirmDialog(
+          t('vault.confirmUpdateLinks', {
+            links: scanResult.totalLinks,
+            files: scanResult.totalFiles,
+          }),
+          { kind: 'info' }
+        ));
+      if (update) {
+        await applyLinkChanges(scanResult.changes, movedPairs);
+        notifyLinksUpdated(scanResult);
+      }
     }
 
     await get().refreshTree();
