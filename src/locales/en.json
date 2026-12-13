@@ -1559,6 +1559,7 @@
       "content": "This is your new *vault*.\n\nMake a note of something, [[create a link]], or try [the Importer](https://urano.app/import)!\n\nWhen you're ready, delete this note and make the vault your own."
     },
     "dailyNoteBody": "# {date}\n\n## Goals for the day\n- [ ] \n\n## Notes\n\n",
+    "confirmUpdateLinks": "There are {links} link(s) to this item in {files} file(s). Update them to point to the new location?",
     "confirmDeleteUnlinkedAttachments": "This note contains {count} unlinked attachment(s) not used in any other note. Do you want to delete them as well?",
     "errors": {
       "nameEmpty": "File name cannot be empty.",

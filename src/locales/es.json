@@ -1559,6 +1559,7 @@
       "content": "Esta es su nueva *bóveda*.\n\nCree una nota de algo, [[cree un enlace]], o pruebe [el Importador](https://urano.app/import)!\n\nCuando esté listo, borre esta nota y aprópiese de la bóveda"
     },
     "dailyNoteBody": "# {date}\n\n## Objetivos del día\n- [ ] \n\n## Notas\n\n",
+    "confirmUpdateLinks": "Hay {links} enlace(s) a este elemento en {files} archivo(s). ¿Quieres actualizarlos para que apunten a la nueva ubicación?",
     "confirmDeleteUnlinkedAttachments": "Esta nota contiene {count} adjunto(s) no enlazado(s) en ninguna otra nota. ¿Deseas eliminarlo(s) también?",
     "errors": {
       "nameEmpty": "El nombre de archivo no puede estar vacío.",
