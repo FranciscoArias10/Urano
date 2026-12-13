@@ -1433,6 +1433,18 @@ export function getSettings(): UranoSettings {
 }
 
 /**
+ * A folder setting as a path relative to the vault: either separator is accepted, and
+ * empty, `.` and `..` segments are dropped so the result can never leave the vault.
+ */
+function vaultSubpath(folder: string, sep: string): string {
+  return folder
+    .split(/[\\/]+/)
+    .map((part) => part.trim())
+    .filter((part) => part && part !== '.' && part !== '..')
+    .join(sep);
+}
+
+/**
  * Resolves the directory where newly created notes should be placed,
  * following Settings → Files and links → "Default location for new notes".
  */
@@ -1447,8 +1459,8 @@ export function resolveNewFileDir(vaultPath: string, activeFile: string | null):
     return idx > 0 ? activeFile.slice(0, idx) : cleanVault;
   }
   if (newFileLocation === 'folder') {
-    const folder = (newFileFolderPath || '').trim().replace(/^[\\/]+|[\\/]+$/g, '');
-    return folder ? `${cleanVault}${sep}${folder.replace(/\//g, sep)}` : cleanVault;
+    const folder = vaultSubpath(newFileFolderPath || '', sep);
+    return folder ? `${cleanVault}${sep}${folder}` : cleanVault;
   }
   return cleanVault;
 }
@@ -1468,8 +1480,8 @@ export function resolveNewCanvasDir(vaultPath: string, activeFile: string | null
     return idx > 0 ? normalized.slice(0, idx).replace(/\//g, sep) : cleanVault;
   }
   if (canvasNewFileLocation === 'folder') {
-    const folder = (canvasDefaultFolder || '').trim().replace(/^[\\/]+|[\\/]+$/g, '');
-    return folder ? `${cleanVault}${sep}${folder.replace(/[\\/]/g, sep)}` : cleanVault;
+    const folder = vaultSubpath(canvasDefaultFolder || '', sep);
+    return folder ? `${cleanVault}${sep}${folder}` : cleanVault;
   }
   return cleanVault;
 }
@@ -1492,8 +1504,8 @@ export function resolveAttachmentDir(vaultPath: string, activeFile: string | nul
     return cleanVault;
   }
   if (attachmentLocation === 'folder') {
-    const folder = (attachmentFolderPath || 'attachments').trim().replace(/^[\\/]+|[\\/]+$/g, '');
-    return folder ? `${cleanVault}${sep}${folder.replace(/\//g, sep)}` : cleanVault;
+    const folder = vaultSubpath(attachmentFolderPath || 'attachments', sep);
+    return folder ? `${cleanVault}${sep}${folder}` : cleanVault;
   }
   if (attachmentLocation === 'subfolder') {
     let parentDir = cleanVault;
@@ -1502,8 +1514,8 @@ export function resolveAttachmentDir(vaultPath: string, activeFile: string | nul
       const idx = normalized.lastIndexOf('/');
       if (idx > 0) parentDir = activeFile.slice(0, idx);
     }
-    const sub = (attachmentSubfolderPath || 'attachments').trim().replace(/^[\\/]+|[\\/]+$/g, '');
-    return sub ? `${parentDir}${sep}${sub.replace(/\//g, sep)}` : parentDir;
+    const sub = vaultSubpath(attachmentSubfolderPath || 'attachments', sep);
+    return sub ? `${parentDir}${sep}${sub}` : parentDir;
   }
   return cleanVault;
 }
