@@ -1902,7 +1902,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     };
 
     // If deleting a markdown note and deleteAttachmentsWithFile is enabled (ask / always)
-    if ((path.endsWith('.md') || path.endsWith('.markdown')) && deleteAttachmentsMode !== 'never') {
+    if (/\.(md|markdown)$/i.test(path) && deleteAttachmentsMode !== 'never') {
       try {
         const noteContent =
           notesContentMap[path] ||
@@ -1917,8 +1917,16 @@ export const useVaultStore = create<VaultState>((set, get) => ({
           }
           const mdRegex = /!\[[^\]]*\]\(([^)]+)\)/g;
           while ((m = mdRegex.exec(noteContent)) !== null) {
-            if (!m[1].startsWith('http://') && !m[1].startsWith('https://')) {
-              targets.add(decodeURIComponent(m[1].trim()));
+            // Drop an optional link title: ![](img.png "title")
+            const href = m[1].trim().replace(/\s+["'(].*$/, '').replace(/^<|>$/g, '');
+            if (!/^[a-z][a-z0-9+.-]*:/i.test(href)) {
+              let decoded = href;
+              try {
+                decoded = decodeURIComponent(href);
+              } catch {
+                // Not URL-encoded (e.g. a literal "%"): use it as written
+              }
+              targets.add(decoded);
             }
           }
 
@@ -1935,26 +1943,25 @@ export const useVaultStore = create<VaultState>((set, get) => ({
 
             const unlinkedAttachments: string[] = [];
             for (const target of targets) {
-              const cleanTarget = target.replace(/\\/g, '/');
-              const targetName = cleanTarget.split('/').pop()?.toLowerCase();
-              const found = allFiles.find((f) => {
-                const p = f.path.replace(/\\/g, '/');
-                return (
-                  p.toLowerCase().endsWith(cleanTarget.toLowerCase()) ||
-                  f.name.toLowerCase() === targetName
-                );
-              });
+              const cleanTarget = target.replace(/\\/g, '/').replace(/^\.?\//, '').toLowerCase();
+              const targetName = cleanTarget.split('/').pop();
+              // Match on whole path segments: "a.png" must not match "banana.png".
+              // A path match wins over a file-name match.
+              const found =
+                allFiles.find((f) => {
+                  const p = f.path.replace(/\\/g, '/').toLowerCase();
+                  return p === cleanTarget || p.endsWith(`/${cleanTarget}`);
+                }) ?? allFiles.find((f) => f.name.toLowerCase() === targetName);
               if (found && isImagePath(found.path)) {
                 // Check if used in other notes
+                // Embeds of non-note files carry their extension, so look for the full
+                // name (a bare "a" would match almost any note and keep "a.png" forever)
                 const attName = found.name;
-                const nameWithoutExt = attName.substring(0, attName.lastIndexOf('.'));
+                const encodedName = encodeURIComponent(attName);
                 const isUsedElsewhere = Object.entries(notesContentMap).some(
                   ([otherNotePath, content]) => {
                     if (isSamePath(otherNotePath, path)) return false;
-                    return (
-                      content.includes(attName) ||
-                      (nameWithoutExt && content.includes(nameWithoutExt))
-                    );
+                    return content.includes(attName) || content.includes(encodedName);
                   }
                 );
                 if (!isUsedElsewhere) {
