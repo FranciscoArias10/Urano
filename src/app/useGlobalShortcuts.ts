@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { useSettingsStore } from '../stores/settingsStore';
-import { isCommandTriggered } from '../services/hotkeyRegistry';
+import { isAnyCommandTriggered, isCommandTriggered } from '../services/hotkeyRegistry';
 import { URANO_EDITOR_JUMP_EVENT } from '../components/search/searchEngine';
 import type { CommandItem } from '../components/palette/CommandPalette';
 import type { ViewMode } from '../components/layout/ViewHeader';
@@ -201,6 +201,13 @@ export function useGlobalShortcuts({
         e.preventDefault();
         matched.action();
         return;
+      }
+
+      // A hotkey of a command that is unavailable (its core plugin is off) does nothing,
+      // instead of falling through to the webview's own shortcut (Ctrl+P prints,
+      // Ctrl+O opens a file dialog, Ctrl+G finds...).
+      if ((hasModifiers || isFunctionKey) && isAnyCommandTriggered(e, customHotkeys)) {
+        e.preventDefault();
       }
     };
 
