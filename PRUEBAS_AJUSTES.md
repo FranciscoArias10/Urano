@@ -98,6 +98,42 @@ Probado sin encontrar fallos:
 - Grabar un atajo personalizado y usarlo en la ventana principal (Ctrl+Shift+H para el resaltado amarillo). Comprobado en: App.
 - Restablecer el atajo original con ↺. Comprobado en: App.
 
+### Complementos principales (activar y desactivar)
+
+Probé en la app a desactivar y volver a activar estos complementos: Bases, Búsqueda, Canvas, Enlaces entrantes, Enlaces salientes, Marcadores, Notas diarias, Paleta de comandos, Recuento de palabras, Selector rápido, Sync y Vista gráfica. Al terminar los dejé como estaban.
+
+Funciona bien:
+
+- Los iconos de la cinta lateral desaparecen y vuelven.
+- La pestaña de Búsqueda de la barra lateral desaparece y vuelve.
+- El recuento de enlaces entrantes y el de palabras de la barra de estado desaparecen y vuelven.
+- Las pestañas de ajustes de cada complemento desaparecen y vuelven.
+- Los comandos de la paleta desaparecen y vuelven.
+
+Fallos encontrados y arreglados (1a542db):
+
+- **Nuevo lienzo**: seguía en el menú del explorador de archivos (raíz y carpetas) con Canvas desactivado.
+- **Insertar → Nueva base**: seguía en el menú del editor con Bases desactivado.
+- **Atajos de complementos desactivados**: con la Paleta desactivada, Ctrl+P abría el diálogo de impresión del navegador. Ahora no hace nada.
+  - Ctrl+O, Ctrl+G y Ctrl+Shift+F tampoco abren nada.
+  - Ctrl+B y Ctrl+Z siguen funcionando.
+
+**Complementos sin implementar.** Estos seis tienen interruptor en Ajustes, pero no hacen nada al activarlos o desactivarlos, porque la función no existe en Urano:
+
+- Diapositivas
+- Espacios de trabajo
+- Formato de importación Markdown
+- Grabadora de audio
+- Visor web
+- Vista de etiquetas. Viene **activado** por defecto y en Ajustes muestra el botón de atajos, pero no hay panel de etiquetas.
+
+Falta decidir qué hacer con ellos: implementarlos, ocultarlos o marcarlos como "Próximamente".
+
+Probado solo leyendo el código, no en la app:
+
+- Compositor de notas, Creador de notas únicas, Explorador de archivos, Notas aleatorias, Plantillas, Propiedades, Recuperación de archivos y Vista previa.
+- Leyendo el código, se ocultan sus comandos y sus menús cuando se desactivan.
+
 ### Otros arreglos hechos durante la revisión
 
 - **Pestañas** (ef2ae2b): una nota abierta con un lienzo activo no se activaba.
@@ -124,8 +160,8 @@ Probado sin encontrar fallos:
 
 ### Complementos principales
 
-- Activar y desactivar cada complemento, y comprobar que su función aparece o desaparece: botones de la cinta, comandos y paneles.
-- Complementos que vienen desactivados: Prefijo Zettelkasten, Presentaciones, Espacios de trabajo, Importador de Markdown, Grabadora de audio, Nota aleatoria y Navegador web.
+- Probar en la app los complementos que solo revisé leyendo el código (ver la sección 1).
+- Decidir qué hacer con los seis complementos sin implementar.
 
 ### Ajustes de cada complemento
 
