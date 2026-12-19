@@ -1338,12 +1338,24 @@ export function createImageDropPasteHandler() {
       // No usable text (WebKitGTK often exposes no image items for screenshots) or HTML
       // embedding an image: ask the OS clipboard for raw PNG bytes via Rust.
       event.preventDefault();
+      // No image in the OS clipboard: paste the text. HTML with an <img> (e.g. part of a
+      // web page) is still converted to Markdown when "Auto convert HTML" is on.
       const pasteInterceptedText = () => {
-        if (!plainText) return;
         const sel = view.state.selection.main;
+        let text = plainText;
+        if (
+          html &&
+          useSettingsStore.getState().settings.autoConvertHtml &&
+          hasRichHtmlToConvert(html) &&
+          !getFencedCodeLineSet(view.state.doc).has(view.state.doc.lineAt(sel.from).number)
+        ) {
+          text = convertHtmlToMarkdown(html) || plainText;
+        }
+        if (!text) return;
         view.dispatch({
-          changes: { from: sel.from, to: sel.to, insert: plainText },
-          selection: { anchor: sel.from + plainText.length },
+          changes: { from: sel.from, to: sel.to, insert: text },
+          selection: { anchor: sel.from + text.length },
+          userEvent: 'input.paste',
         });
       };
 
