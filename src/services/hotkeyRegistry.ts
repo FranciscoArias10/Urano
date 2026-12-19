@@ -522,3 +522,19 @@ export function isCommandTriggered(
   const hotkeys = getActiveHotkeys(commandId, customHotkeys);
   return hotkeys.some((hk) => matchesHotkey(e, hk));
 }
+
+/**
+ * True when the key event is bound to any Urano command (built-in or custom hotkey).
+ * The editor uses it to let these shortcuts through instead of CodeMirror's own
+ * bindings for the same keys (e.g. Ctrl+I "select parent syntax" vs. italic).
+ */
+export function isAnyCommandTriggered(
+  e: KeyboardEvent,
+  customHotkeys?: Record<string, string[]>
+): boolean {
+  const ids = new Set([...Object.keys(DEFAULT_HOTKEYS), ...Object.keys(customHotkeys ?? {})]);
+  for (const id of ids) {
+    if (isCommandTriggered(e, id, customHotkeys)) return true;
+  }
+  return false;
+}

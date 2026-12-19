@@ -3,6 +3,8 @@ import { EditorSelection, EditorState, Prec, RangeSetBuilder, type Extension } f
 import {
   EditorView,
   keymap,
+  type Command,
+  type KeyBinding,
   ViewPlugin,
   Decoration,
   DecorationSet,
@@ -39,6 +41,40 @@ import { spellcheckExtension } from '../../editor/spellcheckExtension';
 import { createVimExtension } from '../../editor/vimExtension';
 import { hiddenFrontmatterExtension } from '../../editor/hiddenFrontmatter';
 import { createFrontmatterExtension } from '../../editor/propertiesWidget';
+import { useSettingsStore } from '../../stores/settingsStore';
+import { isAnyCommandTriggered } from '../../services/hotkeyRegistry';
+
+/*
+ * Settings → Hotkeys: a key combination bound to an Urano command must reach the
+ * app's global shortcut handler, not CodeMirror's default keymap for the same keys
+ * (Ctrl+I select-parent-syntax, Ctrl+Enter insert-blank-line, Alt+←/→ cursor moves...).
+ * CodeMirror calls preventDefault on keys it handles, which the global handler skips,
+ * so the default bindings step aside (return false) when the key is an Urano hotkey.
+ */
+let lastEditorKeydown: KeyboardEvent | null = null;
+const uranoHotkeyPriority = Prec.highest(
+  EditorView.domEventHandlers({
+    keydown(event) {
+      lastEditorKeydown = event;
+      return false;
+    },
+  })
+);
+const isUranoHotkeyEvent = () => {
+  const e = lastEditorKeydown;
+  if (!e || !(e.ctrlKey || e.metaKey || e.altKey)) return false;
+  return isAnyCommandTriggered(e, useSettingsStore.getState().settings.hotkeys || {});
+};
+const yieldToUranoHotkeys = (bindings: readonly KeyBinding[]): KeyBinding[] =>
+  bindings.map((b) => {
+    const wrap = (cmd?: Command): Command | undefined =>
+      cmd &&
+      ((view) => {
+        if (isUranoHotkeyEvent()) return false;
+        return cmd(view) || Boolean(b.preventDefault);
+      });
+    return { ...b, run: wrap(b.run), shift: wrap(b.shift), preventDefault: false };
+  });
 
 /*
  * CodeMirror extensions of the Markdown editor. Each builder feeds one of the editor's
@@ -336,6 +372,7 @@ export const buildEditorSettingsExtensions = (s: EditorSettingsOptions) => [
   ...(s.autoPairMarkdown ? [markdownAutoPair] : []),
   ...(s.spellcheck ? spellcheckExtension : []),
   ...(s.vimMode ? [createVimExtension()] : []),
+  uranoHotkeyPriority,
 ];
 
 /** Base keymap: Enter right after an opening ``` fence jumps to the empty line below. */
@@ -363,8 +400,7 @@ export const createBaseKeymap = () =>
         return false;
       },
     },
-    ...defaultKeymap,
-    ...historyKeymap,
+    ...yieldToUranoHotkeys([...defaultKeymap, ...historyKeymap]),
   ]);
 
 export type LivePreviewMode = 'live-preview' | 'reading' | 'source';
