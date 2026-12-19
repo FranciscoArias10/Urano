@@ -297,6 +297,7 @@ export const FileTree: React.FC<FileTreeProps> = ({ items, depth = 0, onOpenInNe
     { label: t('fileTree.sort.ctimeAsc'), order: 'ctime-asc' },
   ];
 
+  const canvasPluginEnabled = useSettingsStore((s) => s.settings.corePlugins.canvas);
   const sortMenuItems: MenuItemData[] = sortOptions.map((opt) => ({
     title: opt.label,
     icon: sortOrder === opt.order ? <Check size={13} className="text-orange-500" /> : <span className="w-3.5" />,
@@ -309,11 +310,15 @@ export const FileTree: React.FC<FileTreeProps> = ({ items, depth = 0, onOpenInNe
       icon: <SquarePen size={14} />,
       action: handleCreateNewNote,
     },
-    {
-      title: t('fileTree.newCanvas'),
-      icon: <LayoutGrid size={14} />,
-      action: handleCreateNewCanvas,
-    },
+    ...(canvasPluginEnabled
+      ? [
+          {
+            title: t('fileTree.newCanvas'),
+            icon: <LayoutGrid size={14} />,
+            action: handleCreateNewCanvas,
+          },
+        ]
+      : []),
     {
       title: t('fileTree.newFolder'),
       icon: <FolderPlus size={14} />,
@@ -715,15 +720,19 @@ const FileTreeItem: React.FC<FileTreeItemProps> = ({ item, depth }) => {
             ctx?.setFolderOpen(item.path, true);
           },
         },
-        {
-          title: t('fileTree.newCanvas'),
-          icon: <LayoutGrid size={14} />,
-          action: async () => {
-            const { path } = await createUntitledCanvas(item.path);
-            ctx?.setFolderOpen(item.path, true);
-            if (path) ctx?.setRenamingPath(path);
-          },
-        },
+        ...(useSettingsStore.getState().settings.corePlugins.canvas
+          ? [
+              {
+                title: t('fileTree.newCanvas'),
+                icon: <LayoutGrid size={14} />,
+                action: async () => {
+                  const { path } = await createUntitledCanvas(item.path);
+                  ctx?.setFolderOpen(item.path, true);
+                  if (path) ctx?.setRenamingPath(path);
+                },
+              },
+            ]
+          : []),
         {
           title: t('fileTree.newFolder'),
           icon: <FolderPlus size={14} />,

@@ -666,11 +666,15 @@ export function createEditorContextMenuHandler({
             icon: <SquareSigma size={14} />,
             action: handleInsertMath,
           },
-          {
-            title: t('editor.insert.newBase'),
-            icon: <TableProperties size={14} />,
-            action: handleInsertNewBase,
-          },
+          ...(useSettingsStore.getState().settings.corePlugins.bases
+            ? [
+                {
+                  title: t('editor.insert.newBase'),
+                  icon: <TableProperties size={14} />,
+                  action: handleInsertNewBase,
+                },
+              ]
+            : []),
         ],
       }
     );
