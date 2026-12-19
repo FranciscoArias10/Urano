@@ -16,6 +16,8 @@ export interface HotkeysSettingsTabProps {
 
 type FilterPillType = 'all' | 'assigned' | 'custom' | 'unassigned';
 
+const normCombo = (hk: string) => hk.toLowerCase().replace(/\s+/g, '');
+
 export const HotkeysSettingsTab: React.FC<HotkeysSettingsTabProps> = ({ commands }) => {
   const t = useT();
   const currentLang = useLocaleStore((s) => s.locale) || useSettingsStore((s) => s.settings.language) || 'es';
@@ -65,6 +67,18 @@ export const HotkeysSettingsTab: React.FC<HotkeysSettingsTabProps> = ({ commands
 
     return list;
   }, [commands]);
+
+  // Same key combination on several commands: only one of them runs, so mark them.
+  const commandsByCombo = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const cmd of allCommands) {
+      const name = isEs ? cmd.nameEs : cmd.nameEn;
+      for (const hk of new Set(getActiveHotkeys(cmd.id, customHotkeys).map(normCombo))) {
+        map.set(hk, [...(map.get(hk) ?? []), name]);
+      }
+    }
+    return map;
+  }, [allCommands, customHotkeys, isEs]);
 
   // Global key listener for recording hotkeys
   useEffect(() => {
@@ -292,11 +306,20 @@ export const HotkeysSettingsTab: React.FC<HotkeysSettingsTabProps> = ({ commands
                     </span>
                   ) : assigned.length > 0 ? (
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      {assigned.map((hk, idx) => (
+                      {assigned.map((hk, idx) => {
+                        const others = (commandsByCombo.get(normCombo(hk)) ?? []).filter(
+                          (n) => n !== displayName
+                        );
+                        const conflict = others.length > 0;
+                        return (
                         <span
                           key={idx}
-                          className="setting-hotkey inline-flex items-center gap-1.5 text-xs text-urano-text px-2.5 py-1 rounded-full border border-urano-border/60"
+                          className={`setting-hotkey inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border ${conflict ? 'mod-conflict' : 'text-urano-text border-urano-border/60'}`}
+                          title={conflict ? t('hotkeys.conflict', { commands: others.join(', ') }) : undefined}
                           style={{
+                            ...(conflict
+                              ? { color: 'var(--text-error, #f87171)', borderColor: 'var(--text-error, #f87171)' }
+                              : {}),
                             backgroundColor: 'var(--background-secondary)',
                             borderRadius: '999px',
                             padding: '3px 10px',
@@ -313,7 +336,8 @@ export const HotkeysSettingsTab: React.FC<HotkeysSettingsTabProps> = ({ commands
                             <X size={12} />
                           </button>
                         </span>
-                      ))}
+                        );
+                      })}
                     </div>
                   ) : (
                     <span

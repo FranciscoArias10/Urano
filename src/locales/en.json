@@ -410,6 +410,7 @@
       "readOnly": "Customize hotkeys assigned to each command.",
       "customize": "Customize hotkey",
       "removeHotkey": "Remove hotkey",
+      "conflict": "This hotkey is also assigned to: {commands}",
       "restoreDefault": "Restore default hotkey",
       "restoreAllDefaults": "Restore all default hotkeys",
       "noMatchingCommands": "No matching commands found."

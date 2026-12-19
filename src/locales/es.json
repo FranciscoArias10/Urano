@@ -410,6 +410,7 @@
       "readOnly": "Personalice los atajos asignados a cada comando.",
       "customize": "Personalizar atajo de teclado",
       "removeHotkey": "Eliminar atajo",
+      "conflict": "Este atajo también está asignado a: {commands}",
       "restoreDefault": "Restablecer al atajo original",
       "restoreAllDefaults": "Restablecer todos los atajos",
       "noMatchingCommands": "No se encontraron comandos coincidentes."
