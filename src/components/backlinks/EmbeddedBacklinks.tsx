@@ -239,7 +239,7 @@ export function scanBacklinkMentions(
   for (const [filePath, content] of Object.entries(notesContentMap)) {
     if (!filePath || isSamePath(filePath, activeFile)) continue;
     if (!filePath.toLowerCase().endsWith('.md')) continue;
-    if (isPathExcluded(filePath, userIgnoreFilters)) continue;
+    if (isPathExcluded(filePath, userIgnoreFilters, activeVault)) continue;
     // Atajo: sin el título en el texto no puede haber menciones
     if (!content.toLowerCase().includes(targetTitleLower)) continue;
 
