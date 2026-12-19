@@ -114,7 +114,7 @@ export const NoteComposerModal: React.FC<NoteComposerModalProps> = ({ request, o
           continue;
         }
         if (!item.name.toLowerCase().endsWith('.md')) continue;
-        if (isPathExcluded(item.path, userIgnoreFilters)) continue;
+        if (isPathExcluded(item.path, userIgnoreFilters, activeVault)) continue;
         if (request && isSamePath(item.path, request.fromPath)) continue;
 
         const relPath = getRelativeVaultPath(item.path, activeVault || '');

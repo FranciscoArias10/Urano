@@ -52,6 +52,12 @@ describe('isPathExcluded', () => {
     expect(isPathExcluded(file, ['Drafts/', '/([/'])).toBe(false);
     expect(isPathExcluded(file, [])).toBe(false);
   });
+  it('ignores folders above the vault when given the vault path', () => {
+    expect(isPathExcluded(file, ['Vault/'])).toBe(true);
+    expect(isPathExcluded(file, ['Vault/'], 'C:/Vault')).toBe(false);
+    expect(isPathExcluded(file, ['Archive/'], 'C:/Vault/')).toBe(true);
+    expect(isPathExcluded('C:\\Vault\\Archive\\a.md', ['archive/'], 'c:/vault')).toBe(true);
+  });
 });
 
 describe('isSamePath', () => {

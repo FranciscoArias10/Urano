@@ -67,10 +67,21 @@ export function getCleanFileName(filePath: string): string {
 /**
  * Determina si una ruta de archivo coincide con alguna de las reglas de exclusión
  * de Urano (rutas de carpeta, prefijos, sufijos wildcard o expresiones regulares).
+ *
+ * Las reglas se aplican a la ruta relativa a la bóveda: con una ruta absoluta, pase
+ * `vaultPath` para que las carpetas por encima de la bóveda (p. ej. "Desktop/") no cuenten.
  */
-export function isPathExcluded(filePath: string, filters: string[]): boolean {
+export function isPathExcluded(
+  filePath: string,
+  filters: string[],
+  vaultPath?: string | null
+): boolean {
   if (!filePath || !filters || filters.length === 0) return false;
-  const norm = normalizePath(filePath).toLowerCase();
+  let norm = normalizePath(filePath).toLowerCase();
+  if (vaultPath) {
+    const root = normalizePath(vaultPath).replace(/\/+$/, '').toLowerCase();
+    if (root && norm.startsWith(`${root}/`)) norm = norm.slice(root.length + 1);
+  }
   const fileName = norm.split('/').pop() || '';
 
   return filters.some((filter) => {

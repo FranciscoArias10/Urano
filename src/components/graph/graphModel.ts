@@ -114,7 +114,7 @@ export function buildGraphData(
   };
 
   for (const [filePath, content] of Object.entries(notesContentMap)) {
-    if (isPathExcluded(filePath, ignoreFilters)) continue;
+    if (isPathExcluded(filePath, ignoreFilters, activeVault)) continue;
     const source = ensureFileNode(filePath, 'note');
 
     // Enlaces internos
@@ -124,7 +124,7 @@ export function buildGraphData(
 
       const resolved = resolveTarget(raw, targetPath);
       if (resolved) {
-        if (isPathExcluded(resolved, ignoreFilters)) continue;
+        if (isPathExcluded(resolved, ignoreFilters, activeVault)) continue;
         const target = ensureFileNode(resolved, 'note');
         addLink(source.id, target.id);
       } else {
@@ -164,7 +164,7 @@ export function buildGraphData(
         const { targetPath, isExternalUrl } = parseLinkTargetParts(raw);
         if (!targetPath || isExternalUrl) continue;
         const resolved = resolveTarget(raw, targetPath);
-        if (!resolved || NOTE_EXT_RE.test(resolved) || isPathExcluded(resolved, ignoreFilters)) continue;
+        if (!resolved || NOTE_EXT_RE.test(resolved) || isPathExcluded(resolved, ignoreFilters, activeVault)) continue;
         const att = ensureFileNode(resolved, 'attachment');
         att.name = resolved.replace(/\\/g, '/').split('/').pop() || att.name;
         addLink(source.id, att.id);

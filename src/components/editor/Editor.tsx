@@ -297,7 +297,7 @@ export const Editor: React.FC<EditorProps> = ({
     const traverse = (items: FileItem[]) => {
       for (const item of items) {
         if (!item.isDir && /\.(md|markdown)$/i.test(item.name)) {
-          if (!isPathExcluded(item.path, userIgnoreFilters)) {
+          if (!isPathExcluded(item.path, userIgnoreFilters, activeVault)) {
             const baseName = item.name.replace(/\.(md|markdown)$/i, '');
             const relPath = activeVault
               ? getRelativeVaultPath(item.path, activeVault).replace(/\.(md|markdown)$/i, '')
