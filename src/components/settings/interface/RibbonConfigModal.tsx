@@ -13,6 +13,11 @@ import {
   LayoutList,
   RefreshCw,
   SlidersVertical,
+  Presentation,
+  LayoutDashboard,
+  Mic,
+  FileInput,
+  Globe,
 } from 'lucide-react';
 import { useSettingsStore } from '../../../stores/settingsStore';
 import { useT } from '../../../stores/localeStore';
@@ -69,6 +74,31 @@ const RIBBON_META: Record<string, RibbonItemMeta> = {
     id: 'sync',
     nameKey: 'app.ribbon.syncNow',
     icon: <RefreshCw size={18} />,
+  },
+  slides: {
+    id: 'slides',
+    nameKey: 'app.ribbon.startSlides',
+    icon: <Presentation size={18} />,
+  },
+  workspaces: {
+    id: 'workspaces',
+    nameKey: 'app.ribbon.manageWorkspaces',
+    icon: <LayoutDashboard size={18} />,
+  },
+  'audio-recorder': {
+    id: 'audio-recorder',
+    nameKey: 'app.ribbon.recordAudio',
+    icon: <Mic size={18} />,
+  },
+  'markdown-importer': {
+    id: 'markdown-importer',
+    nameKey: 'app.ribbon.importMarkdown',
+    icon: <FileInput size={18} />,
+  },
+  webviewer: {
+    id: 'webviewer',
+    nameKey: 'app.ribbon.openWebViewer',
+    icon: <Globe size={18} />,
   },
 };
 

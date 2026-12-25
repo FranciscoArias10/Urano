@@ -4,6 +4,7 @@ import { useVaultStore } from '../stores/vaultStore';
 import { flushSettingsVaultWrite } from '../stores/settingsStore';
 import { getActiveEditorView } from '../components/editor/Editor';
 import { flushActiveCanvasIfNeeded } from '../components/canvas/CanvasView';
+import { stopRecording } from '../services/audioRecorder';
 import { MAIN_RELAUNCH_EVENT } from '../services/relaunchService';
 
 /**
@@ -33,6 +34,7 @@ export function useMainWindowLifecycle(): void {
     const flushAndExitMain = async (exitCommand: 'close_main_and_exit' | 'relaunch_app' = 'close_main_and_exit') => {
       if (isClosingAfterSave) return;
       isClosingAfterSave = true;
+      await stopRecording(); // the recording is saved and linked before the note is flushed
       await flushActiveCanvasIfNeeded();
       const activeView = getActiveEditorView();
       if (activeView) {

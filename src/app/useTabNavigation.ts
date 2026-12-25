@@ -5,7 +5,7 @@ import type { useT } from '../stores/localeStore';
 import type { FileItem } from '../types';
 import { pushHistoryEntry, stepHistory } from '../utils/navHistoryUtils';
 import { isSamePath, resolveFilePathInVault } from '../utils/pathUtils';
-import { makeTabId, getTabMetaForPath } from './tabUtils';
+import { makeTabId, getTabMetaForPath, isReusableTab } from './tabUtils';
 import type { WorkspaceTabState } from './workspaceTabs';
 
 interface TabNavigationOptions {
@@ -87,7 +87,7 @@ export function useTabNavigation({
       // 2. Check if active tab is empty or marked for reuse
       const shouldReuse =
         reuseActiveTabRef.current ||
-        (activeTab && (!activeTab.filePath || activeTab.type === 'empty'));
+        (activeTab && isReusableTab(activeTab));
       reuseActiveTabRef.current = false;
 
       const { type, title: fileName } = getTabMetaForPath(
@@ -171,7 +171,7 @@ export function useTabNavigation({
       const existing = list.find((t) => isSamePath(t.filePath, activeFile));
       if (existing) return { id: existing.id, mode: 'existing' };
       const curTab = list.find((t) => t.id === activeTabId);
-      if (curTab && (reuseActiveTab || !curTab.filePath || curTab.type === 'empty')) {
+      if (curTab && (reuseActiveTab || isReusableTab(curTab))) {
         return { id: curTab.id, mode: 'reuse' };
       }
       return { id: newTabId, mode: 'new' };

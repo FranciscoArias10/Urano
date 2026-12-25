@@ -726,7 +726,12 @@
       "openCommandPalette": "Abrir paleta de comandos",
       "createNewBase": "Crear nueva base",
       "syncNow": "Sincronizar ahora con Google Drive",
-      "settings": "Ajustes"
+      "settings": "Ajustes",
+      "startSlides": "Iniciar presentación",
+      "manageWorkspaces": "Administrar espacios de trabajo",
+      "recordAudio": "Iniciar grabación de audio",
+      "importMarkdown": "Convertir Markdown de otras aplicaciones",
+      "openWebViewer": "Abrir visor web"
     },
     "sidebar": {
       "files": "Archivos",
@@ -734,7 +739,8 @@
       "bookmarks": "Marcadores",
       "vaultSwitcher": "Bóveda actual / Cambiar entre Local y Google Drive",
       "help": "Ayuda y atajos de teclado",
-      "settingsTitle": "Ajustes (Ctrl+,)"
+      "settingsTitle": "Ajustes (Ctrl+,)",
+      "tags": "Etiquetas"
     },
     "emptyState": {
       "title": "Bóveda de Urano",
@@ -1020,6 +1026,26 @@
     },
     "bookmarks": {
       "open": "Marcadores: Añadir o quitar marcador de la nota actual"
+    },
+    "tagPane": {
+      "open": "Etiquetas: Mostrar vista de etiquetas"
+    },
+    "workspaces": {
+      "open": "Espacios de trabajo: Administrar espacios de trabajo...",
+      "save": "Espacios de trabajo: Guardar el espacio de trabajo actual"
+    },
+    "slides": {
+      "start": "Diapositivas: Iniciar presentación"
+    },
+    "markdownImporter": {
+      "open": "Formato de importación markdown: Convertir notas..."
+    },
+    "audioRecorder": {
+      "start": "Grabadora de audio: Iniciar grabación",
+      "stop": "Grabadora de audio: Detener grabación"
+    },
+    "webviewer": {
+      "open": "Visor web: Abrir visor web"
     }
   },
   "fileRecoveryModal": {
@@ -1659,5 +1685,74 @@
       "chooseFolder": "Elige dónde descargar «{name}»",
       "modified": "Modificado {time}"
     }
+  },
+  "tagPane": {
+    "filter": "Filtrar etiquetas...",
+    "sortByName": "Ordenar por nombre",
+    "sortByFrequency": "Ordenar por frecuencia",
+    "expand": "Desplegar",
+    "collapse": "Plegar",
+    "empty": "Aún no hay etiquetas en esta bóveda. Escribe #etiqueta en una nota.",
+    "noMatches": "Ninguna etiqueta coincide.",
+    "searchDisabled": "Activa el complemento Búsqueda para ver los resultados."
+  },
+  "workspaces": {
+    "title": "Espacios de trabajo",
+    "namePlaceholder": "Nombre para el diseño actual",
+    "overwrite": "Sobrescribir",
+    "load": "Cargar",
+    "active": "activo",
+    "empty": "Aún no hay espacios guardados. Escribe un nombre para guardar las pestañas y paneles actuales.",
+    "saved": "Espacio de trabajo «{name}» guardado",
+    "saveFailed": "No se pudieron guardar los espacios de trabajo",
+    "missingFiles": "Pestañas omitidas porque su archivo ya no existe: {count}"
+  },
+  "slides": {
+    "noNote": "Abre una nota para presentarla",
+    "exit": "Salir de la presentación",
+    "previous": "Diapositiva anterior",
+    "next": "Diapositiva siguiente"
+  },
+  "markdownImporter": {
+    "title": "Convertir Markdown de otras aplicaciones",
+    "intro": "Convierte en toda la bóveda la sintaxis de otras aplicaciones. El código y las propiedades no se tocan.",
+    "options": {
+      "roamHighlights": "Resaltados de Roam Research",
+      "roamTags": "Etiquetas de Roam Research",
+      "roamTasks": "Tareas de Roam Research",
+      "bearHighlights": "Resaltados de Bear",
+      "zettelLinks": "Enlaces Zettelkasten por identificador"
+    },
+    "scanning": "Leyendo las notas...",
+    "affected": "Notas que cambiarán: {count} de {total}",
+    "unreadable": "no se pudieron leer: {count}",
+    "convert": "Convertir ({count})",
+    "recoverable": "Se guardará una captura de cada nota en Recuperación de archivos.",
+    "notRecoverable": "Recuperación de archivos está desactivada: este cambio no se podrá deshacer.",
+    "done": "Notas convertidas: {count}",
+    "partial": "Notas convertidas: {done}. Fallaron: {failed}"
+  },
+  "audioRecorder": {
+    "fileName": "Grabación",
+    "recording": "Grabando",
+    "saving": "Guardando...",
+    "stop": "Detener grabación",
+    "saved": "Grabación guardada: {name}",
+    "saveFailed": "No se pudo guardar la grabación",
+    "startFailed": "No se pudo iniciar la grabación",
+    "permissionDenied": "Urano no tiene permiso para usar el micrófono. Revísalo en la configuración de privacidad de Windows.",
+    "noMicrophone": "No se encontró ningún micrófono"
+  },
+  "webviewer": {
+    "title": "Visor web",
+    "addressPlaceholder": "Escribe una dirección o busca en la web",
+    "back": "Atrás",
+    "forward": "Adelante",
+    "reload": "Recargar",
+    "openInBrowser": "Abrir en el navegador",
+    "empty": "Escribe una dirección arriba para abrir una página.",
+    "disabled": "El complemento Visor web está desactivado.",
+    "unsupported": "El visor web solo está disponible en Windows.",
+    "failed": "No se pudo abrir la página: {error}"
   }
 }

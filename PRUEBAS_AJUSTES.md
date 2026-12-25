@@ -1,6 +1,6 @@
 # Revisión de Ajustes de Urano: lo probado y lo pendiente
 
-Última actualización: 18-12-2026.
+Última actualización: 25-12-2026.
 
 Revisamos los Ajustes de Urano pestaña por pestaña: probamos cada opción, arreglamos los fallos y subimos cada arreglo a `master`. Cada fallo arreglado lleva su commit.
 
@@ -118,16 +118,26 @@ Fallos encontrados y arreglados (1a542db):
   - Ctrl+O, Ctrl+G y Ctrl+Shift+F tampoco abren nada.
   - Ctrl+B y Ctrl+Z siguen funcionando.
 
-**Complementos sin implementar.** Estos seis tienen interruptor en Ajustes, pero no hacen nada al activarlos o desactivarlos, porque la función no existe en Urano:
+**Complementos que faltaban.** Estos seis tenían interruptor en Ajustes pero ninguna función detrás. Ya están implementados y probados en la app, con una bóveda de prueba:
 
-- Diapositivas
-- Espacios de trabajo
-- Formato de importación Markdown
-- Grabadora de audio
-- Visor web
-- Vista de etiquetas. Viene **activado** por defecto y en Ajustes muestra el botón de atajos, pero no hay panel de etiquetas.
+- **Vista de etiquetas**: panel en la barra lateral con las etiquetas anidadas y su recuento. Al pulsar una, se busca con `tag:#etiqueta`.
+- **Diapositivas**: presenta la nota a pantalla completa. Las diapositivas se separan con `---`. Se probaron las flechas, Espacio, Fin, Esc y los enlaces a otras notas.
+- **Espacios de trabajo**: guarda y carga las pestañas y los paneles. Se guardan en `workspaces.json`, en la carpeta de configuración de la bóveda.
+- **Formato de importación Markdown**: convierte la sintaxis de Roam, Bear y Zettelkasten. Muestra antes qué notas cambian y guarda una captura de cada una en Recuperación de archivos.
+- **Grabadora de audio**: graba, guarda el archivo como adjunto e inserta un reproductor en la nota. Se probó con un **micrófono simulado**.
+- **Visor web**: abre los enlaces en una pestaña de Urano, con atrás, adelante, recargar y barra de direcciones. Las páginas no pueden usar las funciones de Urano ni leer archivos; se comprobó con una página de prueba que lo intentaba.
 
-Falta decidir qué hacer con ellos: implementarlos, ocultarlos o marcarlos como "Próximamente".
+Al desactivarlos desaparecen sus iconos, sus comandos y el panel de etiquetas.
+
+Limitaciones del visor web:
+
+- Solo funciona en Windows. En otros sistemas, los enlaces se abren en el navegador.
+- Mientras se escribe dentro de una página web, los atajos de Urano no responden.
+
+Fallos encontrados y arreglados al probarlos:
+
+- **Pestañas al arrancar**: al recargar o reiniciar se perdían las pestañas guardadas.
+- **Pantalla completa**: faltaba el permiso de la ventana, así que no funcionaba.
 
 Probado solo leyendo el código, no en la app:
 
@@ -161,7 +171,7 @@ Probado solo leyendo el código, no en la app:
 ### Complementos principales
 
 - Probar en la app los complementos que solo revisé leyendo el código (ver la sección 1).
-- Decidir qué hacer con los seis complementos sin implementar.
+- Grabadora de audio: probarla con un micrófono real, incluido el aviso de permiso de Windows.
 
 ### Ajustes de cada complemento
 

@@ -103,6 +103,11 @@ export const DEFAULT_RIBBON_ITEMS: RibbonItemSetting[] = [
   { id: 'command-palette', visible: true },
   { id: 'bases', visible: true },
   { id: 'sync', visible: true },
+  { id: 'slides', visible: true },
+  { id: 'workspaces', visible: true },
+  { id: 'audio-recorder', visible: true },
+  { id: 'markdown-importer', visible: true },
+  { id: 'webviewer', visible: true },
 ];
 
 /** Everything Urano persists in `.urano/settings.json` (and mirrors in localStorage). */

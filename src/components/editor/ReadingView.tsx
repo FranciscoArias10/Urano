@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import katex from 'katex';
 import {
   Info,
@@ -18,7 +18,8 @@ import {
   parseAlignments,
   parseTableRowCells,
 } from '../../editor/tableExtension';
-import { openExternalUrl } from '../../editor/liveMarkdown';
+import { createAudioPlayer, isAudioPath } from '../../editor/audioEmbed';
+import { openNoteLink } from '../../editor/liveMarkdown';
 import { useVaultStore } from '../../stores/vaultStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { resolveVaultLinkTarget } from '../../utils/pathUtils';
@@ -512,6 +513,16 @@ const ReadingImage: React.FC<{
   );
 };
 
+const ReadingAudio: React.FC<{ target: string }> = ({ target }) => {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const player = createAudioPlayer(target);
+    ref.current?.replaceChildren(player);
+    return () => player.pause();
+  }, [target]);
+  return <span ref={ref} className="urano-audio-embed-wrap" />;
+};
+
 const InlineMath: React.FC<{ tex: string }> = ({ tex }) => {
   const html = useMemo(() => {
     try {
@@ -577,7 +588,9 @@ function renderInline(text: string, ctx: InlineContext, keyPrefix: string): Reac
       const inner = token.slice(3, -2);
       const { width, height, alt } = parseImageEmbed(inner);
       const safeTarget = sanitizeImageTarget(inner.split('|')[0]);
-      if (safeTarget) {
+      if (safeTarget && isAudioPath(safeTarget)) {
+        nodes.push(<ReadingAudio key={key} target={safeTarget} />);
+      } else if (safeTarget) {
         nodes.push(
           <ReadingImage
             key={key}
@@ -595,7 +608,9 @@ function renderInline(text: string, ctx: InlineContext, keyPrefix: string): Reac
       const m = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(token);
       if (m) {
         const safeTarget = sanitizeImageTarget(m[2]);
-        if (safeTarget) {
+        if (safeTarget && isAudioPath(safeTarget)) {
+          nodes.push(<ReadingAudio key={key} target={safeTarget} />);
+        } else if (safeTarget) {
           const { width, height } = parseImageEmbed(m[1]);
           nodes.push(
             <ReadingImage
@@ -680,7 +695,7 @@ function renderInline(text: string, ctx: InlineContext, keyPrefix: string): Reac
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                openExternalUrl(sanitized.href);
+                openNoteLink(sanitized.href);
               }}
             >
               <span>{m[1]}</span>

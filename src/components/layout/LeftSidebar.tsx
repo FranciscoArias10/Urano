@@ -7,16 +7,18 @@ import {
   PanelLeftClose,
   Search,
   Settings,
+  Tags,
 } from 'lucide-react';
 import { Tooltip } from '../common/Tooltip';
 import { FileTree } from '../vault/FileTree';
 import { GlobalSearchPanel } from '../search/GlobalSearchPanel';
 import { BookmarksPanel } from '../bookmarks/BookmarksPanel';
+import { TagPanel } from '../tags/TagPanel';
 import { useT } from '../../stores/localeStore';
 import type { UranoSettings } from '../../stores/settingsStore';
 import type { FileItem } from '../../types';
 
-export type SidebarTab = 'files' | 'search' | 'bookmarks';
+export type SidebarTab = 'files' | 'search' | 'bookmarks' | 'tags';
 
 interface LeftSidebarProps {
   corePlugins: UranoSettings['corePlugins'];
@@ -34,7 +36,7 @@ interface LeftSidebarProps {
   onOpenSettings: () => void;
 }
 
-/** Urano left collapsible sidebar dock: Files / Search / Bookmarks panels and the vault switcher. */
+/** Urano left collapsible sidebar dock: Files / Search / Bookmarks / Tags panels and the vault switcher. */
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   corePlugins,
   sidebarTab,
@@ -67,7 +69,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </button>
         </Tooltip>
 
-        {/* 2. Las 3 pestañas superiores del panel lateral */}
+        {/* 2. Las pestañas superiores del panel lateral */}
         <div className="flex items-center gap-1">
           {/* Archivos */}
           {corePlugins['file-explorer'] && (
@@ -113,6 +115,21 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </button>
             </Tooltip>
           )}
+
+          {/* Etiquetas */}
+          {corePlugins['tag-pane'] && (
+            <Tooltip content={t('app.sidebar.tags')} position="bottom">
+              <button
+                onClick={() => onSelectTab('tags')}
+                className={`clickable-icon nav-action-button p-1 rounded ${
+                  sidebarTab === 'tags' ? 'is-active' : ''
+                }`}
+                aria-label={t('app.sidebar.tags')}
+              >
+                <Tags size={17} />
+              </button>
+            </Tooltip>
+          )}
         </div>
       </div>
 
@@ -136,6 +153,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               onRevealFolder={onRevealFolder}
               onOpenSearch={onOpenSearch}
             />
+          </div>
+        )}
+        {sidebarTab === 'tags' && corePlugins['tag-pane'] && (
+          <div className="flex-1 overflow-hidden">
+            <TagPanel onOpenSearch={onOpenSearch} />
           </div>
         )}
       </div>

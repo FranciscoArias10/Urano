@@ -3,6 +3,7 @@ pub mod locales;
 pub mod spellcheck;
 pub mod vault;
 pub mod theme;
+pub mod webviewer;
 pub mod window;
 pub mod drive_sync;
 

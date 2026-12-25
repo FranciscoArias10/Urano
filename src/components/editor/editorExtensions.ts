@@ -36,6 +36,7 @@ import { calloutExtension } from '../../editor/calloutExtension';
 import { tableExtension } from '../../editor/tableExtension';
 import { createWikilinksExtension } from '../../editor/wikilinks';
 import { formattingClickExtension } from '../../editor/formattingClickExtension';
+import { audioEmbedExtension } from '../../editor/audioEmbed';
 import { createImageExtension, type ImageEmbedInfo } from '../../editor/imageExtension';
 import { spellcheckExtension } from '../../editor/spellcheckExtension';
 import { createVimExtension } from '../../editor/vimExtension';
@@ -441,6 +442,7 @@ export const buildLivePreviewExtensions = (
           onOpenInNewTab,
           onZoomImage: (info, src) => zoomHandlerRef.current(info, src),
         }),
+        audioEmbedExtension, // Audio players for ![[recording.webm]]
         formattingClickExtension,
         createWikilinksExtension({ onWikilinkClick, sourceMode: false }),
         propertiesInDocument === 'hidden'

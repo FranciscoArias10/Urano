@@ -726,7 +726,12 @@
       "openCommandPalette": "Open command palette",
       "createNewBase": "Create new base",
       "syncNow": "Sync now with Google Drive",
-      "settings": "Settings"
+      "settings": "Settings",
+      "startSlides": "Start presentation",
+      "manageWorkspaces": "Manage workspaces",
+      "recordAudio": "Start audio recording",
+      "importMarkdown": "Convert Markdown from other apps",
+      "openWebViewer": "Open web viewer"
     },
     "sidebar": {
       "files": "Files",
@@ -734,7 +739,8 @@
       "bookmarks": "Bookmarks",
       "vaultSwitcher": "Current vault / Switch between Local and Google Drive",
       "help": "Help and keyboard shortcuts",
-      "settingsTitle": "Settings (Ctrl+,)"
+      "settingsTitle": "Settings (Ctrl+,)",
+      "tags": "Tags"
     },
     "emptyState": {
       "title": "Urano vault",
@@ -1020,6 +1026,26 @@
     },
     "bookmarks": {
       "open": "Bookmarks: Bookmark or unbookmark current file"
+    },
+    "tagPane": {
+      "open": "Tags view: Show tags"
+    },
+    "workspaces": {
+      "open": "Workspaces: Manage workspaces...",
+      "save": "Workspaces: Save current workspace"
+    },
+    "slides": {
+      "start": "Slides: Start presentation"
+    },
+    "markdownImporter": {
+      "open": "Markdown format importer: Convert notes..."
+    },
+    "audioRecorder": {
+      "start": "Audio recorder: Start recording",
+      "stop": "Audio recorder: Stop recording"
+    },
+    "webviewer": {
+      "open": "Web viewer: Open web viewer"
     }
   },
   "fileRecoveryModal": {
@@ -1659,5 +1685,74 @@
       "chooseFolder": "Choose where to download “{name}”",
       "modified": "Modified {time}"
     }
+  },
+  "tagPane": {
+    "filter": "Filter tags...",
+    "sortByName": "Sort by name",
+    "sortByFrequency": "Sort by frequency",
+    "expand": "Expand",
+    "collapse": "Collapse",
+    "empty": "There are no tags in this vault yet. Type #tag in a note.",
+    "noMatches": "No tags match.",
+    "searchDisabled": "Turn on the Search core plugin to see the results."
+  },
+  "workspaces": {
+    "title": "Workspaces",
+    "namePlaceholder": "Name for the current layout",
+    "overwrite": "Overwrite",
+    "load": "Load",
+    "active": "active",
+    "empty": "No saved workspaces yet. Type a name to save the current tabs and panels.",
+    "saved": "Workspace \"{name}\" saved",
+    "saveFailed": "Could not save the workspaces",
+    "missingFiles": "Tabs skipped because their file no longer exists: {count}"
+  },
+  "slides": {
+    "noNote": "Open a note to present it",
+    "exit": "Exit presentation",
+    "previous": "Previous slide",
+    "next": "Next slide"
+  },
+  "markdownImporter": {
+    "title": "Convert Markdown from other apps",
+    "intro": "Converts syntax from other apps across the whole vault. Code and properties are left untouched.",
+    "options": {
+      "roamHighlights": "Roam Research highlights",
+      "roamTags": "Roam Research tags",
+      "roamTasks": "Roam Research tasks",
+      "bearHighlights": "Bear highlights",
+      "zettelLinks": "Zettelkasten links by ID"
+    },
+    "scanning": "Reading notes...",
+    "affected": "Notes that will change: {count} of {total}",
+    "unreadable": "could not be read: {count}",
+    "convert": "Convert ({count})",
+    "recoverable": "A snapshot of each note will be saved in File recovery.",
+    "notRecoverable": "File recovery is off: this change cannot be undone.",
+    "done": "Notes converted: {count}",
+    "partial": "Notes converted: {done}. Failed: {failed}"
+  },
+  "audioRecorder": {
+    "fileName": "Recording",
+    "recording": "Recording",
+    "saving": "Saving...",
+    "stop": "Stop recording",
+    "saved": "Recording saved: {name}",
+    "saveFailed": "Could not save the recording",
+    "startFailed": "Could not start recording",
+    "permissionDenied": "Urano is not allowed to use the microphone. Check the Windows privacy settings.",
+    "noMicrophone": "No microphone was found"
+  },
+  "webviewer": {
+    "title": "Web viewer",
+    "addressPlaceholder": "Type an address or search the web",
+    "back": "Back",
+    "forward": "Forward",
+    "reload": "Reload",
+    "openInBrowser": "Open in browser",
+    "empty": "Type an address above to open a page.",
+    "disabled": "The Web viewer core plugin is turned off.",
+    "unsupported": "The web viewer is only available on Windows.",
+    "failed": "Could not open the page: {error}"
   }
 }

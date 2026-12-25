@@ -5546,6 +5546,7 @@ dependencies = [
  "urlencoding",
  "walkdir",
  "webkit2gtk",
+ "wry",
 ]
 
 [[package]]

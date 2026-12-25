@@ -4,6 +4,7 @@ import {
   isSamePath,
   normalizePath,
 } from '../../utils/pathUtils';
+import { findTags, tagMatches } from '../../utils/tagUtils';
 
 export interface SearchMatchSnippet {
   lineNum: number;
@@ -71,6 +72,7 @@ export function getVaultRelativePathWithExt(
  * - Counts and extracts ALL matches per line (not just the first)
  * - Filters out excluded files/folders via `userIgnoreFilters`
  * - Reflects live unsaved content of the active Markdown note
+ * - `tag:#name` lists the notes with that tag or any tag nested in it
  */
 export function buildGlobalSearchResults(
   rawQuery: string,
@@ -82,6 +84,7 @@ export function buildGlobalSearchResults(
 
   const qLower = qRaw.toLowerCase();
   const matchLen = qRaw.length;
+  const tagQuery = /^tag:\s*#?(\S+)$/i.exec(qRaw)?.[1].replace(/\/$/, '');
   const { activeVault, activeFile, activeFileContent, ignoreFilters = [] } = options;
 
   // Build effective map overlaying unsaved active Markdown buffer if present
@@ -123,27 +126,36 @@ export function buildGlobalSearchResults(
     const lines = (content || '').replace(/\r\n/g, '\n').split('\n');
     const matches: SearchMatchSnippet[] = [];
 
-    for (let i = 0; i < lines.length; i++) {
+    const addMatch = (lineIndex: number, colStart: number, colEnd: number) => {
+      const line = lines[lineIndex];
+      const start = Math.max(0, colStart - 30);
+      const end = Math.min(line.length, colEnd + 30);
+      matches.push({
+        lineNum: lineIndex + 1,
+        colStart,
+        colEnd,
+        lineText: line.trim(),
+        before: line.slice(start, colStart),
+        match: line.slice(colStart, colEnd),
+        after: line.slice(colEnd, end),
+        hasLeadingEllipsis: start > 0,
+        hasTrailingEllipsis: end < line.length,
+      });
+    };
+
+    if (tagQuery) {
+      for (const found of findTags(content)) {
+        if (tagMatches(found.tag, tagQuery)) addMatch(found.line, found.colStart, found.colEnd);
+      }
+    }
+
+    for (let i = 0; !tagQuery && i < lines.length; i++) {
       const line = lines[i];
       const lowerLine = line.toLowerCase();
       let idx = lowerLine.indexOf(qLower);
 
       while (idx !== -1) {
-        const start = Math.max(0, idx - 30);
-        const end = Math.min(line.length, idx + matchLen + 30);
-
-        matches.push({
-          lineNum: i + 1,
-          colStart: idx,
-          colEnd: idx + matchLen,
-          lineText: line.trim(),
-          before: line.slice(start, idx),
-          match: line.slice(idx, idx + matchLen),
-          after: line.slice(idx + matchLen, end),
-          hasLeadingEllipsis: start > 0,
-          hasTrailingEllipsis: end < line.length,
-        });
-
+        addMatch(i, idx, idx + matchLen);
         idx = lowerLine.indexOf(qLower, idx + Math.max(1, matchLen));
       }
     }

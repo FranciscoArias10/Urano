@@ -319,6 +319,12 @@ export function useTabActions({
         handleOpenGraphTab();
         return;
       }
+      if (popped.type === 'webviewer') {
+        setTabs((prev) => [...prev, popped]);
+        setActiveTabId(popped.id);
+        void closeActiveFile();
+        return;
+      }
       if (
         popped.filePath &&
         isNativeVaultFile(popped.filePath) &&

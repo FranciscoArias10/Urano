@@ -418,6 +418,62 @@ export const HOTKEY_CATALOG: HotkeyCommand[] = [
     defaultHotkeys: [],
     section: 'file-recovery',
   },
+  {
+    id: 'tag-pane:open',
+    nameEs: 'Etiquetas: Mostrar vista de etiquetas',
+    nameEn: 'Tags view: Show tags',
+    defaultHotkeys: [],
+    section: 'tag-pane',
+  },
+  {
+    id: 'workspaces:open',
+    nameEs: 'Espacios de trabajo: Administrar espacios de trabajo...',
+    nameEn: 'Workspaces: Manage workspaces...',
+    defaultHotkeys: [],
+    section: 'workspaces',
+  },
+  {
+    id: 'workspaces:save',
+    nameEs: 'Espacios de trabajo: Guardar el espacio de trabajo actual',
+    nameEn: 'Workspaces: Save current workspace',
+    defaultHotkeys: [],
+    section: 'workspaces',
+  },
+  {
+    id: 'slides:start',
+    nameEs: 'Diapositivas: Iniciar presentación',
+    nameEn: 'Slides: Start presentation',
+    defaultHotkeys: [],
+    section: 'slides',
+  },
+  {
+    id: 'markdown-importer:open',
+    nameEs: 'Formato de importación markdown: Convertir notas...',
+    nameEn: 'Markdown format importer: Convert notes...',
+    defaultHotkeys: [],
+    section: 'markdown-importer',
+  },
+  {
+    id: 'audio-recorder:start',
+    nameEs: 'Grabadora de audio: Iniciar grabación',
+    nameEn: 'Audio recorder: Start recording',
+    defaultHotkeys: [],
+    section: 'audio-recorder',
+  },
+  {
+    id: 'audio-recorder:stop',
+    nameEs: 'Grabadora de audio: Detener grabación',
+    nameEn: 'Audio recorder: Stop recording',
+    defaultHotkeys: [],
+    section: 'audio-recorder',
+  },
+  {
+    id: 'webviewer:open',
+    nameEs: 'Visor web: Abrir visor web',
+    nameEn: 'Web viewer: Open web viewer',
+    defaultHotkeys: [],
+    section: 'webviewer',
+  },
 ];
 
 export const DEFAULT_HOTKEYS: Record<string, string[]> = Object.fromEntries(

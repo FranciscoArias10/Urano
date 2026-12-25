@@ -43,7 +43,16 @@ import {
   ArrowRight,
   Save,
   Clock,
+  Tags,
+  LayoutDashboard,
+  Presentation,
+  FileInput,
+  Mic,
+  Square,
+  Globe,
 } from 'lucide-react';
+import type { SidebarTab } from '../components/layout/LeftSidebar';
+import { startRecording, stopRecording } from '../services/audioRecorder';
 import type { CommandItem } from '../components/palette/CommandPalette';
 import { useVaultStore } from '../stores/vaultStore';
 import type { useT } from '../stores/localeStore';
@@ -65,7 +74,7 @@ export interface PaletteCommandContext {
   setPaletteMode: Setter<'commands' | 'files'>;
   setPaletteOpen: Setter<boolean>;
   setShowLeftSidebar: Setter<boolean>;
-  setSidebarTab: Setter<'files' | 'search' | 'bookmarks'>;
+  setSidebarTab: Setter<SidebarTab>;
   setShowBacklinks: Setter<boolean>;
   setShowFileRecoveryModal: Setter<boolean>;
   showNotice: ReturnType<typeof useNoticeStore.getState>['showNotice'];
@@ -106,6 +115,12 @@ export interface PaletteCommandContext {
   handleCreateUniqueNote: Action;
   handleOpenRandomNote: Action;
   handleShowProperties: Action;
+  handleShowTags: Action;
+  handleManageWorkspaces: Action;
+  handleSaveWorkspace: Action;
+  handleStartSlides: Action;
+  handleImportMarkdown: Action;
+  handleOpenWebTab: (url?: string) => void;
 }
 
 /**
@@ -581,6 +596,54 @@ export function buildPaletteCommands(ctx: PaletteCommandContext): CommandItem[] 
         }
       },
     },
+    {
+      id: 'tag-pane:open',
+      name: t('commands.tagPane.open'),
+      icon: <Tags size={15} />,
+      action: ctx.handleShowTags,
+    },
+    {
+      id: 'workspaces:open',
+      name: t('commands.workspaces.open'),
+      icon: <LayoutDashboard size={15} />,
+      action: ctx.handleManageWorkspaces,
+    },
+    {
+      id: 'workspaces:save',
+      name: t('commands.workspaces.save'),
+      icon: <Save size={15} />,
+      action: ctx.handleSaveWorkspace,
+    },
+    {
+      id: 'slides:start',
+      name: t('commands.slides.start'),
+      icon: <Presentation size={15} />,
+      action: ctx.handleStartSlides,
+    },
+    {
+      id: 'markdown-importer:open',
+      name: t('commands.markdownImporter.open'),
+      icon: <FileInput size={15} />,
+      action: ctx.handleImportMarkdown,
+    },
+    {
+      id: 'audio-recorder:start',
+      name: t('commands.audioRecorder.start'),
+      icon: <Mic size={15} />,
+      action: () => void startRecording(),
+    },
+    {
+      id: 'audio-recorder:stop',
+      name: t('commands.audioRecorder.stop'),
+      icon: <Square size={15} />,
+      action: () => void stopRecording(),
+    },
+    {
+      id: 'webviewer:open',
+      name: t('commands.webviewer.open'),
+      icon: <Globe size={15} />,
+      action: () => ctx.handleOpenWebTab(),
+    },
   ].filter((cmd) => {
     // Commands owned by a disabled core plugin disappear (Urano behaviour)
     if (cmd.id.startsWith('canvas:')) return corePlugins.canvas;
@@ -600,6 +663,12 @@ export function buildPaletteCommands(ctx: PaletteCommandContext): CommandItem[] 
     if (cmd.id.startsWith('outgoing-link:')) return corePlugins['outgoing-link'] && corePlugins.backlink;
     if (cmd.id.startsWith('file-recovery:')) return corePlugins['file-recovery'];
     if (cmd.id.startsWith('bookmarks:')) return corePlugins.bookmarks;
+    if (cmd.id.startsWith('tag-pane:')) return corePlugins['tag-pane'];
+    if (cmd.id.startsWith('workspaces:')) return corePlugins.workspaces;
+    if (cmd.id.startsWith('slides:')) return corePlugins.slides;
+    if (cmd.id.startsWith('markdown-importer:')) return corePlugins['markdown-importer'];
+    if (cmd.id.startsWith('audio-recorder:')) return corePlugins['audio-recorder'];
+    if (cmd.id.startsWith('webviewer:')) return corePlugins.webviewer;
     if (cmd.id === 'workspace:toggle-backlinks' || cmd.id === 'backlink:toggle-in-document') {
       return corePlugins.backlink;
     }

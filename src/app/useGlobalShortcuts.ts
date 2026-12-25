@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { useSettingsStore } from '../stores/settingsStore';
 import { isAnyCommandTriggered, isCommandTriggered } from '../services/hotkeyRegistry';
 import { URANO_EDITOR_JUMP_EVENT } from '../components/search/searchEngine';
+import type { SidebarTab } from '../components/layout/LeftSidebar';
 import type { CommandItem } from '../components/palette/CommandPalette';
 import type { ViewMode } from '../components/layout/ViewHeader';
 
@@ -55,7 +56,7 @@ interface GlobalShortcutsOptions {
   openTemplateModalRef: React.MutableRefObject<() => void>;
   lastEditingModeRef: React.MutableRefObject<Exclude<ViewMode, 'reading'>>;
   setShowLeftSidebar: React.Dispatch<React.SetStateAction<boolean>>;
-  setSidebarTab: React.Dispatch<React.SetStateAction<'files' | 'search' | 'bookmarks'>>;
+  setSidebarTab: React.Dispatch<React.SetStateAction<SidebarTab>>;
   setViewMode: React.Dispatch<React.SetStateAction<ViewMode>>;
 }
 

@@ -11,6 +11,7 @@ import {
   PinOff,
   Columns,
   Rows,
+  Globe,
 } from 'lucide-react';
 import { UranoMenu, MenuItemData } from '../common/UranoMenu';
 import { WindowControls } from '../layout/WindowControls';
@@ -19,8 +20,10 @@ import { useSettingsStore } from '../../stores/settingsStore';
 
 export interface TabItem {
   id: string;
-  type: 'note' | 'graph' | 'canvas' | 'base' | 'image' | 'empty';
+  type: 'note' | 'graph' | 'canvas' | 'base' | 'image' | 'empty' | 'webviewer';
   filePath?: string;
+  /** Address of a web viewer tab. */
+  url?: string;
   title: string;
   isDirty?: boolean;
   pinned?: boolean;
@@ -49,6 +52,7 @@ const TAB_VIEW_TYPE: Record<TabItem['type'], string> = {
   graph: 'graph',
   image: 'image',
   empty: 'empty',
+  webviewer: 'webviewer',
 };
 
 /**
@@ -60,6 +64,7 @@ const TAB_ICON: Partial<Record<TabItem['type'], React.ReactNode>> = {
   canvas: <LayoutDashboard size={14} />,
   base: <LayoutList size={14} />,
   graph: <GitFork size={14} />,
+  webviewer: <Globe size={14} />,
 };
 
 interface MenuState {
@@ -96,6 +101,9 @@ export const TabBar: React.FC<TabBarProps> = ({
   /** Graph tabs resolve their label at render time so it follows the active language. */
   const tabLabel = (tab: TabItem) => {
     if (tab.type === 'graph') return t('tabs.graphView');
+    if (tab.type === 'webviewer') {
+      return tab.title || tab.url?.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0] || t('webviewer.title');
+    }
     if (tab.type === 'empty' || !tab.filePath) return t('tabs.newTabLabel') || 'Nueva pestaña';
     const raw = tab.title || '';
     return raw.replace(/\\/g, '/').split('/').filter(Boolean).pop()?.replace(/\.(md|canvas|base)$/i, '') || raw;

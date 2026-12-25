@@ -9,6 +9,10 @@ export const makeTabId = () => {
   return `tab_${Date.now()}_${tabIdCounter}`;
 };
 
+/** A new file may replace the content of these tabs; the graph and web pages keep theirs. */
+export const isReusableTab = (tab: TabItem | undefined): boolean =>
+  !tab || tab.type === 'empty' || (!tab.filePath && tab.type !== 'graph' && tab.type !== 'webviewer');
+
 export function getTabMetaForPath(
   filePath: string,
   activeVault: string | null | undefined,

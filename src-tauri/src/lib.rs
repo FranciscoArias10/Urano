@@ -84,6 +84,13 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::webviewer::webviewer_open,
+            commands::webviewer::webviewer_set_bounds,
+            commands::webviewer::webviewer_set_visible,
+            commands::webviewer::webviewer_navigate,
+            commands::webviewer::webviewer_action,
+            commands::webviewer::webviewer_state,
+            commands::webviewer::webviewer_retain,
             commands::vault::get_vault_welcome_status,
             commands::vault::mark_vault_welcome_created,
             commands::vault::open_vault,

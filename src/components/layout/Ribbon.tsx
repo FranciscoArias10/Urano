@@ -2,11 +2,16 @@ import React from 'react';
 import {
   Calendar,
   Copy,
+  FileInput,
   FileSearch,
   GitFork,
+  Globe,
   Grid2X2,
+  LayoutDashboard,
   LayoutList,
+  Mic,
   PanelLeft,
+  Presentation,
   RefreshCw,
   Settings,
   Terminal,
@@ -22,6 +27,7 @@ interface RibbonProps {
   showLeftSidebar: boolean;
   activeTabId: string;
   isSyncing: boolean;
+  isRecording: boolean;
   onShowSidebar: () => void;
   onOpenQuickSwitcher: () => void;
   onOpenCommandPalette: () => void;
@@ -31,6 +37,11 @@ interface RibbonProps {
   onOpenTemplates: () => void;
   onCreateBase: () => void;
   onSyncNow: () => void;
+  onStartSlides: () => void;
+  onManageWorkspaces: () => void;
+  onToggleRecording: () => void;
+  onImportMarkdown: () => void;
+  onOpenWebViewer: () => void;
   onOpenSettings: () => void;
 }
 
@@ -41,6 +52,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
   showLeftSidebar,
   activeTabId,
   isSyncing,
+  isRecording,
   onShowSidebar,
   onOpenQuickSwitcher,
   onOpenCommandPalette,
@@ -50,6 +62,11 @@ export const Ribbon: React.FC<RibbonProps> = ({
   onOpenTemplates,
   onCreateBase,
   onSyncNow,
+  onStartSlides,
+  onManageWorkspaces,
+  onToggleRecording,
+  onImportMarkdown,
+  onOpenWebViewer,
   onOpenSettings,
 }) => {
   const t = useT();
@@ -129,6 +146,53 @@ export const Ribbon: React.FC<RibbonProps> = ({
               className="side-dock-ribbon-action hover:text-sky-400"
             >
               <RefreshCw size={17} className={isSyncing ? 'animate-spin text-sky-400' : ''} />
+            </button>
+          </Tooltip>
+        ) : null;
+      case 'slides':
+        return corePlugins.slides ? (
+          <Tooltip key="slides" content={t('app.ribbon.startSlides')} position="right">
+            <button onClick={onStartSlides} className="side-dock-ribbon-action">
+              <Presentation size={18} />
+            </button>
+          </Tooltip>
+        ) : null;
+      case 'workspaces':
+        return corePlugins.workspaces ? (
+          <Tooltip key="workspaces" content={t('app.ribbon.manageWorkspaces')} position="right">
+            <button onClick={onManageWorkspaces} className="side-dock-ribbon-action">
+              <LayoutDashboard size={18} />
+            </button>
+          </Tooltip>
+        ) : null;
+      case 'markdown-importer':
+        return corePlugins['markdown-importer'] ? (
+          <Tooltip key="markdown-importer" content={t('app.ribbon.importMarkdown')} position="right">
+            <button onClick={onImportMarkdown} className="side-dock-ribbon-action">
+              <FileInput size={18} />
+            </button>
+          </Tooltip>
+        ) : null;
+      case 'webviewer':
+        return corePlugins.webviewer ? (
+          <Tooltip key="webviewer" content={t('app.ribbon.openWebViewer')} position="right">
+            <button onClick={onOpenWebViewer} className="side-dock-ribbon-action">
+              <Globe size={18} />
+            </button>
+          </Tooltip>
+        ) : null;
+      case 'audio-recorder':
+        return corePlugins['audio-recorder'] ? (
+          <Tooltip
+            key="audio-recorder"
+            content={t(isRecording ? 'audioRecorder.stop' : 'app.ribbon.recordAudio')}
+            position="right"
+          >
+            <button
+              onClick={onToggleRecording}
+              className={`side-dock-ribbon-action ${isRecording ? 'is-active text-red-400' : ''}`}
+            >
+              <Mic size={18} />
             </button>
           </Tooltip>
         ) : null;

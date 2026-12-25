@@ -1,13 +1,15 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useVaultStore, isNativeVaultFile } from '../stores/vaultStore';
 import type { TabItem } from '../components/tabs/TabBar';
 import type { useT } from '../stores/localeStore';
 import { pushHistoryEntry, type TabHistoryEntry } from '../utils/navHistoryUtils';
 import { isSamePath, normalizePath } from '../utils/pathUtils';
-import { makeTabId, getTabMetaForPath } from './tabUtils';
+import { makeTabId, getTabMetaForPath, isReusableTab } from './tabUtils';
 
 interface TabPersistenceOptions {
   activeVault: string | null;
+  /** False while the last vault is still loading: its file list is needed to check the tabs. */
+  vaultReady: boolean;
   tabs: TabItem[];
   t: ReturnType<typeof useT>;
   setTabs: React.Dispatch<React.SetStateAction<TabItem[]>>;
@@ -20,6 +22,7 @@ interface TabPersistenceOptions {
 /** Restores the open tabs of a vault from localStorage when it loads, and saves them on every change. */
 export function useTabPersistence({
   activeVault,
+  vaultReady,
   tabs,
   t,
   setTabs,
@@ -28,9 +31,12 @@ export function useTabPersistence({
   selectFile,
   closeActiveFile,
 }: TabPersistenceOptions): void {
+  const restoredVaultRef = useRef<string | null>(null);
+
   // Restore tabs from localStorage when vault is loaded
   useEffect(() => {
-    if (!activeVault) return;
+    if (!activeVault || !vaultReady) return;
+    restoredVaultRef.current = activeVault;
     const { files: currentVaultFiles, activeFile: currentActiveFile, activeFileName: currentActiveName } =
       useVaultStore.getState();
     const fileExistsInVault = (fp?: string) =>
@@ -48,6 +54,7 @@ export function useTabPersistence({
             (tab: TabItem) =>
               tab.type === 'empty' ||
               tab.type === 'graph' ||
+              tab.type === 'webviewer' ||
               (Boolean(tab.filePath) &&
                 isNativeVaultFile(tab.filePath!) &&
                 fileExistsInVault(tab.filePath))
@@ -71,7 +78,7 @@ export function useTabPersistence({
                   fallbackTitle
                 );
                 const emptyIdx = validTabs.findIndex(
-                  (tab) => !tab.filePath || tab.type === 'empty'
+                  isReusableTab
                 );
                 let targetTabId: string;
                 let updatedTabs: TabItem[];
@@ -157,18 +164,15 @@ export function useTabPersistence({
     ]);
     setActiveTabId(newTabId);
     closeActiveFile();
-  }, [activeVault]);
+  }, [activeVault, vaultReady]);
 
   // Save tabs to localStorage per vault with normalized key
   useEffect(() => {
-    if (!activeVault) return;
+    // Until the saved tabs are read, `tabs` is empty or holds only the note opened at startup,
+    // and writing it would erase them. Once restored there is always at least one tab.
+    if (!activeVault || restoredVaultRef.current !== activeVault || tabs.length === 0) return;
     try {
-      const normKey = normalizePath(activeVault);
-      if (tabs.length > 0) {
-        localStorage.setItem(`urano_tabs_${normKey}`, JSON.stringify(tabs));
-      } else {
-        localStorage.removeItem(`urano_tabs_${normKey}`);
-      }
+      localStorage.setItem(`urano_tabs_${normalizePath(activeVault)}`, JSON.stringify(tabs));
     } catch {}
   }, [tabs, activeVault]);
 }

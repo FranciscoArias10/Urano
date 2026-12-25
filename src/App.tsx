@@ -45,7 +45,7 @@ import {
 import { useLocaleStore, useT } from './stores/localeStore';
 import { WindowControls } from './components/layout/WindowControls';
 import { Ribbon } from './components/layout/Ribbon';
-import { LeftSidebar } from './components/layout/LeftSidebar';
+import { LeftSidebar, type SidebarTab } from './components/layout/LeftSidebar';
 import { EmptyTabState } from './components/layout/EmptyTabState';
 import { NoticeContainer, useNoticeStore } from './components/common/Notice';
 import { VaultManagerModal } from './components/vault/VaultManagerModal';
@@ -72,6 +72,14 @@ import { useTabNavigation } from './app/useTabNavigation';
 import { useTabActions } from './app/useTabActions';
 import { useTemplateActions } from './app/useTemplateActions';
 import { useNoteCommands } from './app/useNoteCommands';
+import { useWebViewerTabs } from './app/useWebViewerTabs';
+import { useWorkspaces } from './app/useWorkspaces';
+import { startRecording, stopRecording, useAudioRecorderStore } from './services/audioRecorder';
+import { RecordingIndicator } from './components/audio/RecordingIndicator';
+import { MarkdownImporterModal } from './components/importer/MarkdownImporterModal';
+import { SlidesPresentation } from './components/slides/SlidesPresentation';
+import { WebViewerView } from './components/webviewer/WebViewerView';
+import { WorkspacesModal } from './components/workspaces/WorkspacesModal';
 import type { WorkspaceTabState } from './app/workspaceTabs';
 
 const isSettingsWindow =
@@ -178,9 +186,9 @@ const MainApp: React.FC = () => {
   const shortcutsRef = useRef<ShortcutHandlers>(createNoopShortcutHandlers());
   const paletteCommandsRef = useRef<CommandItem[]>([]);
 
-  // Left Sidebar State (Toggle + 3 Tabs: files, search, bookmarks)
+  // Left Sidebar State (Toggle + tabs: files, search, bookmarks, tags)
   const [showLeftSidebar, setShowLeftSidebar] = useState(true);
-  const [sidebarTab, setSidebarTab] = useState<'files' | 'search' | 'bookmarks'>('files');
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>('files');
 
   // UI Panels Toggles
   const [showBacklinks, setShowBacklinks] = useState(false);
@@ -278,19 +286,21 @@ const MainApp: React.FC = () => {
   }, [settings.backlinkInDocument, clearEmbeddedBacklinksOverrides]);
 
   useEffect(() => {
-    const isTabEnabled = (tab: 'files' | 'search' | 'bookmarks') => {
+    const isTabEnabled = (tab: SidebarTab) => {
       if (tab === 'files') return corePlugins['file-explorer'];
       if (tab === 'search') return corePlugins['global-search'];
+      if (tab === 'tags') return corePlugins['tag-pane'];
       return corePlugins.bookmarks;
     };
     if (!isTabEnabled(sidebarTab)) {
-      const fallback = (['files', 'search', 'bookmarks'] as const).find(isTabEnabled);
+      const fallback = (['files', 'search', 'bookmarks', 'tags'] as const).find(isTabEnabled);
       if (fallback) setSidebarTab(fallback);
     }
   }, [
     corePlugins['file-explorer'],
     corePlugins['global-search'],
     corePlugins.bookmarks,
+    corePlugins['tag-pane'],
     sidebarTab,
   ]);
 
@@ -359,6 +369,7 @@ const MainApp: React.FC = () => {
   // Restore tabs from localStorage when vault is loaded, and save them per vault
   useTabPersistence({
     activeVault,
+    vaultReady: !isStartupLoading,
     tabs,
     t,
     setTabs,
@@ -513,6 +524,53 @@ const MainApp: React.FC = () => {
     recordVisit,
   });
 
+  // Core plugin "Web viewer": tabs with web pages
+  const { handleOpenWebTab, handleWebTabUrlChange } = useWebViewerTabs(
+    tabState,
+    Boolean(corePlugins.webviewer),
+    closeActiveFile
+  );
+
+  // Core plugin "Workspaces": named layouts
+  const workspaces = useWorkspaces({
+    tabState,
+    knownTabIdsRef,
+    activeVault,
+    enabled: Boolean(corePlugins.workspaces),
+    showLeftSidebar,
+    sidebarTab,
+    showBacklinks,
+    viewMode,
+    setShowLeftSidebar,
+    setSidebarTab,
+    setShowBacklinks,
+    handleChangeViewMode,
+    selectFile,
+    closeActiveFile,
+    showNotice,
+    t,
+  });
+
+  // Core plugin "Slides": presents the note as it is in the editor, saved or not
+  const [slides, setSlides] = useState<{ content: string; title: string } | null>(null);
+  const handleStartSlides = () => {
+    if (!activeFile || !/\.(md|markdown)$/i.test(activeFile)) {
+      showNotice(t('slides.noNote'), 3000, 'info');
+      return;
+    }
+    const view = getActiveEditorView();
+    const content = view?.dom.isConnected ? view.state.doc.toString() : fileContent;
+    setSlides({ content, title: activeFileTitle });
+  };
+  const closeSlides = useCallback(() => setSlides(null), []);
+
+  // Core plugins "Markdown format importer" and "Audio recorder"
+  const [showImporter, setShowImporter] = useState(false);
+  const isRecording = useAudioRecorderStore((s) => s.status === 'recording');
+  useEffect(() => {
+    if (!corePlugins['audio-recorder']) void stopRecording();
+  }, [corePlugins['audio-recorder']]);
+
   // Split views are not available in Urano yet
   const handleSplitUnavailable = () => {
     showNotice(t('app.notices.splitUnavailable'), 2500, 'info');
@@ -652,6 +710,15 @@ const MainApp: React.FC = () => {
     handleCreateUniqueNote,
     handleOpenRandomNote,
     handleShowProperties,
+    handleShowTags: () => {
+      setShowLeftSidebar(true);
+      setSidebarTab('tags');
+    },
+    handleManageWorkspaces: () => workspaces.setIsOpen(true),
+    handleSaveWorkspace: workspaces.saveActive,
+    handleStartSlides,
+    handleImportMarkdown: () => setShowImporter(true),
+    handleOpenWebTab,
   });
 
   const handleRevealInExplorer = useCallback((targetPath: string) => {
@@ -666,13 +733,17 @@ const MainApp: React.FC = () => {
 
   const handleOpenBookmarkedSearch = useCallback((searchQuery: string) => {
     if (!searchQuery) return;
+    if (!useSettingsStore.getState().settings.corePlugins['global-search']) {
+      showNotice(t('tagPane.searchDisabled'), 3500, 'info');
+      return;
+    }
     (window as any).__uranoInitialSearchQuery = searchQuery;
     setShowLeftSidebar(true);
     setSidebarTab('search');
     window.dispatchEvent(
       new CustomEvent('urano-search', { detail: { query: searchQuery } })
     );
-  }, []);
+  }, [showNotice, t]);
 
   const normActiveFileForBacklinks = activeFile ? normalizePath(activeFile) : '';
   const isActiveMarkdown = Boolean(
@@ -719,6 +790,7 @@ const MainApp: React.FC = () => {
     },
     openTemplates: handleOpenTemplateModal,
     reload: async () => {
+      await stopRecording();
       const { isDirty: dirty, activeFile: currentFile, saveCurrentFile: flush } =
         useVaultStore.getState();
       if (dirty && currentFile) {
@@ -780,6 +852,7 @@ const MainApp: React.FC = () => {
             showLeftSidebar={showLeftSidebar}
             activeTabId={activeTabId}
             isSyncing={isSyncing}
+            isRecording={isRecording}
             onShowSidebar={() => setShowLeftSidebar(true)}
             onOpenQuickSwitcher={() => {
               setPaletteMode('files');
@@ -797,6 +870,11 @@ const MainApp: React.FC = () => {
             onSyncNow={() => {
               if (activeVault) triggerSync(activeVault);
             }}
+            onStartSlides={handleStartSlides}
+            onManageWorkspaces={() => workspaces.setIsOpen(true)}
+            onToggleRecording={() => void (isRecording ? stopRecording() : startRecording())}
+            onImportMarkdown={() => setShowImporter(true)}
+            onOpenWebViewer={() => handleOpenWebTab()}
             onOpenSettings={() => openSettings()}
           />
         )}
@@ -844,7 +922,7 @@ const MainApp: React.FC = () => {
           />
 
           {/* Urano View Header (second row) */}
-          {settings.showTabTitleBar && (
+          {settings.showTabTitleBar && activeTab?.type !== 'webviewer' && (
             <ViewHeader
               title={activeFileTitle}
               parentPath={activeParentPath}
@@ -882,6 +960,14 @@ const MainApp: React.FC = () => {
           <div className="workspace-main-content flex-1 overflow-hidden relative">
             {activeTabId === 'workspace-graph-view' || activeTab?.type === 'graph' ? (
               <GraphView onSelectNote={handleOpenFile} />
+            ) : activeTab?.type === 'webviewer' ? (
+              <WebViewerView
+                key={activeTab.id}
+                tabId={activeTab.id}
+                url={activeTab.url || ''}
+                enabled={Boolean(corePlugins.webviewer)}
+                onUrlChange={handleWebTabUrlChange}
+              />
             ) : (activeFile ? activeFile.toLowerCase().endsWith('.canvas') : activeTab?.type === 'canvas') ? (
               // The open file decides the view; the tab type is only a fallback, because
               // right after activeFile changes the active tab can still be the previous one.
@@ -1003,6 +1089,32 @@ const MainApp: React.FC = () => {
         isOpen={showFileRecoveryModal}
         onClose={() => setShowFileRecoveryModal(false)}
       />
+
+      {/* Core plugins: workspaces, Markdown importer, slides and audio recorder */}
+      {workspaces.isOpen && corePlugins.workspaces && (
+        <WorkspacesModal
+          data={workspaces.data}
+          onClose={() => workspaces.setIsOpen(false)}
+          onSave={(name) => void workspaces.save(name)}
+          onLoad={(name) => void workspaces.load(name)}
+          onDelete={(name) => void workspaces.remove(name)}
+        />
+      )}
+      {showImporter && corePlugins['markdown-importer'] && (
+        <MarkdownImporterModal onClose={() => setShowImporter(false)} />
+      )}
+      {slides && corePlugins.slides && (
+        <SlidesPresentation
+          content={slides.content}
+          title={slides.title}
+          onClose={closeSlides}
+          onWikilinkClick={(target) => {
+            closeSlides();
+            void handleWikilinkClick(target);
+          }}
+        />
+      )}
+      <RecordingIndicator />
 
       {/* Settings modal (Urano .modal.mod-settings) — Ctrl+, / ⚙ */}
       <SettingsModal

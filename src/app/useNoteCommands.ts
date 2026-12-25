@@ -3,6 +3,8 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { useVaultStore, isNativeVaultFile } from '../stores/vaultStore';
 import { useSettingsStore, clampZoomLevel } from '../stores/settingsStore';
+import { isReusableTab } from './tabUtils';
+import type { SidebarTab } from '../components/layout/LeftSidebar';
 import type { useT } from '../stores/localeStore';
 import type { useNoticeStore } from '../components/common/Notice';
 import type { TabItem } from '../components/tabs/TabBar';
@@ -24,7 +26,7 @@ interface NoteCommandsOptions {
   handleChangeViewMode: (targetMode: ViewMode) => void;
   handleOpenFile: (filePath: string) => void;
   setShowLeftSidebar: React.Dispatch<React.SetStateAction<boolean>>;
-  setSidebarTab: React.Dispatch<React.SetStateAction<'files' | 'search' | 'bookmarks'>>;
+  setSidebarTab: React.Dispatch<React.SetStateAction<SidebarTab>>;
   showNotice: ReturnType<typeof useNoticeStore.getState>['showNotice'];
   t: ReturnType<typeof useT>;
 }
@@ -85,7 +87,7 @@ export function useNoteCommands({
   // Create untitled note immediately without prompt
   const handleCreateUntitledNote = async () => {
     if (!activeVault) return;
-    if (!activeTab || !activeTab.filePath || activeTab.type === 'empty') {
+    if (isReusableTab(activeTab)) {
       reuseActiveTabRef.current = true;
     }
     await createUntitledNote(activeVault);
@@ -94,7 +96,7 @@ export function useNoteCommands({
   // Create canvas
   const handleCreateCanvas = async () => {
     if (!activeVault) return;
-    if (!activeTab || !activeTab.filePath || activeTab.type === 'empty') {
+    if (isReusableTab(activeTab)) {
       reuseActiveTabRef.current = true;
     }
     const { path } = await createUntitledCanvas(activeVault);
@@ -106,7 +108,7 @@ export function useNoteCommands({
   // Create base
   const handleCreateBase = async () => {
     if (!activeVault) return;
-    if (!activeTab || !activeTab.filePath || activeTab.type === 'empty') {
+    if (isReusableTab(activeTab)) {
       reuseActiveTabRef.current = true;
     }
     const { path } = await createUntitledBase(activeVault);
@@ -118,7 +120,7 @@ export function useNoteCommands({
   // Open today's daily note (or previous/next existing daily note) without duplicate tabs
   const handleOpenDailyNote = async () => {
     if (!activeVault) return;
-    if (!activeTab || !activeTab.filePath || activeTab.type === 'empty') {
+    if (isReusableTab(activeTab)) {
       reuseActiveTabRef.current = true;
     }
     const path = await openTodayDailyNote();
@@ -129,7 +131,7 @@ export function useNoteCommands({
 
   const handleOpenPrevDailyNote = async () => {
     if (!activeVault) return;
-    if (!activeTab || !activeTab.filePath || activeTab.type === 'empty') {
+    if (isReusableTab(activeTab)) {
       reuseActiveTabRef.current = true;
     }
     const path = await openAdjacentDailyNote('prev');
@@ -140,7 +142,7 @@ export function useNoteCommands({
 
   const handleOpenNextDailyNote = async () => {
     if (!activeVault) return;
-    if (!activeTab || !activeTab.filePath || activeTab.type === 'empty') {
+    if (isReusableTab(activeTab)) {
       reuseActiveTabRef.current = true;
     }
     const path = await openAdjacentDailyNote('next');
@@ -355,7 +357,7 @@ export function useNoteCommands({
       candidate = `${baseStamp}-${suffix}.md`;
       suffix++;
     }
-    if (!activeTab || !activeTab.filePath || activeTab.type === 'empty') {
+    if (isReusableTab(activeTab)) {
       reuseActiveTabRef.current = true;
     }
     const created = await createNote(activeVault, candidate);

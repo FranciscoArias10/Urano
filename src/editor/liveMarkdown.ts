@@ -10,6 +10,7 @@ import { Range } from '@codemirror/state';
 import { invoke } from '@tauri-apps/api/core';
 import { t } from '../locales/i18n';
 import { getFencedCodeLineSet } from './codeRangeUtils';
+import { openInWebViewer } from '../services/webViewer';
 import { frontmatterLineRange } from './frontmatter';
 
 export function openExternalUrl(url: string): void {
@@ -22,6 +23,11 @@ export function openExternalUrl(url: string): void {
         window.open(clean, '_blank', 'noopener,noreferrer');
       }
     });
+}
+
+/** Link clicked in a note: a web viewer tab when that core plugin is on, or the system browser. */
+export function openNoteLink(url: string): void {
+  if (!openInWebViewer((url || '').trim())) openExternalUrl(url);
 }
 
 class ExternalLinkIconWidget extends WidgetType {
@@ -47,7 +53,7 @@ class ExternalLinkIconWidget extends WidgetType {
       if (e.button === 0) {
         e.preventDefault();
         e.stopPropagation();
-        openExternalUrl(this.url);
+        openNoteLink(this.url);
       }
     });
     return span;
@@ -582,7 +588,7 @@ export const liveMarkdownExtension = ViewPlugin.fromClass(
         if ((e.ctrlKey || e.metaKey) || !isCursorOnLine) {
           e.preventDefault();
           e.stopPropagation();
-          openExternalUrl(href);
+          openNoteLink(href);
           return true;
         }
         return false;

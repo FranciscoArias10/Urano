@@ -1113,6 +1113,31 @@ export function createImageExtension(options?: ImageExtensionOptions) {
   );
 }
 
+/** Saves any file as a new attachment, in the folder chosen in Settings → Files and links. */
+export async function saveAttachmentToVault(
+  desiredName: string,
+  data: Uint8Array
+): Promise<{ fileName: string; fullPath: string }> {
+  const { activeVault, activeFile, refreshTree } = useVaultStore.getState();
+  if (!activeVault) throw new Error('no active vault');
+  const target = allocateUniqueAttachmentTarget(
+    resolveAttachmentDir(activeVault, activeFile),
+    desiredName,
+    activeVault.includes('\\') ? '\\' : '/'
+  );
+  const pendingKey = getCanonicalCacheKey(target.fullPath);
+  try {
+    await getStorageAdapter().writeBinary(target.fullPath, data);
+  } catch (err) {
+    pendingSavedAttachmentPaths.delete(pendingKey);
+    throw err;
+  }
+  void refreshTree()
+    .catch(() => {})
+    .finally(() => pendingSavedAttachmentPaths.delete(pendingKey));
+  return target;
+}
+
 let lastPastedTimestamp = 0;
 
 /**
