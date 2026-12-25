@@ -237,3 +237,20 @@ export function convertHtmlToMarkdown(html: string): string {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
+
+/**
+ * How to insert a suggested link when the cursor may be inside an existing `[[link]]`.
+ * `textAfter` is the rest of the line; `consumed` is how much of it the link replaces.
+ * The heading or alias of the existing link is kept.
+ */
+export function completeWikilink(
+  formattedLink: string,
+  textAfter: string
+): { insert: string; consumed: number } {
+  const rest = /^([^[\]|#]*)([|#][^[\]]*)?\]\]/.exec(textAfter);
+  if (!rest) return { insert: formattedLink, consumed: 0 };
+  if (rest[2] && /^\[\[[^|#]+\]\]$/.test(formattedLink)) {
+    return { insert: formattedLink.slice(0, -2), consumed: rest[1].length };
+  }
+  return { insert: formattedLink, consumed: rest[0].length };
+}

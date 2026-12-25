@@ -13,3 +13,12 @@ export function frontmatterLineRange(doc: Text): { fromLine: number; toLine: num
   }
   return null;
 }
+
+/**
+ * Where the cursor starts when a note opens: below its properties, since a cursor inside them
+ * shows the raw YAML instead of the properties block.
+ */
+export function initialCursorPos(doc: Text): number {
+  const range = frontmatterLineRange(doc);
+  return range && range.toLine < doc.lines ? doc.line(range.toLine + 1).from : 0;
+}

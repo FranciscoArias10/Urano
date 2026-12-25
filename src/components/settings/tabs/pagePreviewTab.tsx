@@ -13,7 +13,6 @@ export function buildPagePreviewTab(c: SettingTabBuildContext): SettingTabDef {
     'fileExplorer',
     'properties',
     'bookmarks',
-    'outline',
     'bases',
     'graph',
   ];

@@ -77,7 +77,7 @@ Fallos encontrados y arreglados:
 - **Borrar adjuntos al borrar una nota** (6139341): podía borrar el adjunto equivocado (por ejemplo, `banana.png` en lugar de `a.png`). Comprobado en: App.
 - **Actualizar enlaces internos desactivado** (172b4b6): al mover archivos o renombrar carpetas no preguntaba si actualizar los enlaces. Comprobado en: App.
 - **Archivos excluidos** (7316b5b): las reglas coincidían con carpetas situadas por encima de la bóveda.
-  - Este arreglo **solo se comprobó con tests**, no en la app.
+  - Comprobado en la app: lo excluido desaparece del selector rápido, la búsqueda, las etiquetas, los enlaces entrantes y las sugerencias. Sigue en el árbol de archivos.
 - **Confirmación al borrar** (3758560): el mensaje no decía si el archivo iba a la papelera.
 
 Probado sin encontrar fallos:
@@ -97,6 +97,8 @@ Probado sin encontrar fallos:
 
 - Grabar un atajo personalizado y usarlo en la ventana principal (Ctrl+Shift+H para el resaltado amarillo). Comprobado en: App.
 - Restablecer el atajo original con ↺. Comprobado en: App.
+- Ctrl+I y Alt+←/→ (atrás y adelante). Comprobado en: App.
+- El filtro por tecla y los filtros "Asignados", "Asignados por mí" y "No asignados". Comprobado en: App.
 
 ### Complementos principales (activar y desactivar)
 
@@ -139,10 +141,7 @@ Fallos encontrados y arreglados al probarlos:
 - **Pestañas al arrancar**: al recargar o reiniciar se perdían las pestañas guardadas.
 - **Pantalla completa**: faltaba el permiso de la ventana, así que no funcionaba.
 
-Probado solo leyendo el código, no en la app:
-
-- Compositor de notas, Creador de notas únicas, Explorador de archivos, Notas aleatorias, Plantillas, Propiedades, Recuperación de archivos y Vista previa.
-- Leyendo el código, se ocultan sus comandos y sus menús cuando se desactivan.
+También probé en la app a desactivar y volver a activar Compositor de notas, Creador de notas únicas, Explorador de archivos, Notas aleatorias, Plantillas, Propiedades, Recuperación de archivos y Vista previa. Sus comandos, menús, iconos y paneles desaparecen y vuelven.
 
 ### Acerca de
 
@@ -175,10 +174,14 @@ Probados en la app, sin encontrar fallos:
 - **Plantillas**: carpeta y formatos de fecha y hora.
 - **Recuperación de archivos**: intervalo, días de historial, límites y limpiar.
 - **Selector rápido**: solo existentes y adjuntos.
-- **Vista previa de página**: pedir Ctrl, solo en el contexto del editor.
+- **Vista previa de página**: pedir Ctrl, en los nueve contextos. Quité la opción "Esquema", porque Urano no tiene panel de esquema.
 
 ### Otros arreglos hechos durante la revisión
 
+- **Archivos creados fuera de Urano**: no aparecían hasta pulsar Ctrl+R. Ahora Urano vigila la bóveda, y los archivos que otro programa crea, edita, renombra o borra se actualizan solos. Si la nota abierta tiene cambios sin guardar, se conservan los tuyos.
+- **Sugerencias de enlaces `[[`**: la lista se abría solo con pasar el cursor por un enlace. Capturaba las flechas y Enter, y Ctrl+Enter cambiaba el enlace en lugar de abrirlo. Ahora solo se abre al escribir.
+- **Abrir un enlace en una pestaña nueva con Ctrl+Enter**: ninguna pestaña quedaba marcada como activa.
+- **Propiedades al abrir una nota**: se veía el YAML en lugar del bloque de propiedades.
 - **Pestañas** (ef2ae2b): una nota abierta con un lienzo activo no se activaba.
 - **Recuperación de archivos** (ef2ae2b): al restaurar una nota desde Ajustes, la ventana principal no la recargaba.
 - **Compositor de notas** (ef2ae2b): al fusionar, se perdía la nota de destino.
@@ -198,21 +201,9 @@ Necesita que **tú** inicies sesión con Google: yo no lo hago por ti.
 
 ### Complementos principales
 
-- Probar en la app los complementos que solo revisé leyendo el código (ver la sección 1).
 - Grabadora de audio: probarla con un micrófono real, incluido el aviso de permiso de Windows.
+- Sincronización y sus ajustes: necesitan la sesión de Google del Llavero.
 
-### Ajustes de cada complemento
+### Limitación conocida
 
-- **Sincronización**: necesita la sesión de Google del Llavero.
-- **Vista previa de página**: los contextos distintos del editor (búsqueda, explorador, marcadores, esquema, gráfico, etc.).
-
-### Pendientes de pestañas ya revisadas
-
-- **Archivos excluidos**: probarlo en la app (por ahora solo tiene tests).
-- **Atajos de teclado**:
-  - Probar en la app de escritorio Ctrl+I, Ctrl+Enter (abrir el enlace en una pestaña nueva) y Alt+←/→ (atrás y adelante).
-  - Probar el filtro por tecla (el icono del teclado) y los filtros "Asignados", "Asignados por mí" y "No asignados".
-
-### Fallo visto pero sin investigar
-
-- Los archivos creados fuera de Urano, por ejemplo desde el Explorador de Windows, no aparecían en el árbol de archivos hasta pulsar Ctrl+R.
+- Las bases (`.base`) de Urano se guardan en JSON. Las de Obsidian usan YAML, así que Urano no puede abrirlas.

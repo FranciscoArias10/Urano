@@ -149,7 +149,12 @@ export function useTabNavigation({
       : t('common.untitled');
     const { type, title: fileName } = getTabMetaForPath(activeFile, activeVault, fallbackName);
 
-    const existingInRef = tabsRef.current.find((t) => isSamePath(t.filePath, activeFile));
+    // The same note can be open in two tabs: the current one wins
+    const findOpenTab = (list: TabItem[]) => {
+      const matches = list.filter((t) => isSamePath(t.filePath, activeFile));
+      return matches.find((t) => t.id === activeTabId) ?? matches[0];
+    };
+    const existingInRef = findOpenTab(tabsRef.current);
     if (existingInRef && existingInRef.id === activeTabId) {
       if (
         existingInRef.title === fileName &&
@@ -168,7 +173,7 @@ export function useTabNavigation({
     // available here, and the new tab would then never become active.
     const newTabId = makeTabId();
     const pickTarget = (list: TabItem[]): { id: string; mode: 'existing' | 'reuse' | 'new' } => {
-      const existing = list.find((t) => isSamePath(t.filePath, activeFile));
+      const existing = findOpenTab(list);
       if (existing) return { id: existing.id, mode: 'existing' };
       const curTab = list.find((t) => t.id === activeTabId);
       if (curTab && (reuseActiveTab || isReusableTab(curTab))) {

@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { flushSync } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { useVaultStore, isNativeVaultFile } from '../stores/vaultStore';
 import { useSettingsStore } from '../stores/settingsStore';
@@ -124,6 +125,18 @@ export function useTabActions({
     reuseActiveTabRef.current = false;
   };
 
+  /**
+   * Adds a tab right away. Called from a native key handler, React would otherwise apply it after
+   * the `selectFile` that follows, whose tab sync would not find it and activate a tab that
+   * does not exist.
+   */
+  const addTab = (tab: TabItem, focus: boolean) => {
+    flushSync(() => {
+      setTabs((prev) => [...prev, tab]);
+      if (focus) setActiveTabId(tab.id);
+    });
+  };
+
   // Open note in a new tab (or to the right), delegating non-native files (PDF, audio, video) to OS app without leaving phantom tabs
   const handleOpenInNewTab = (filePathOrName: string) => {
     if (!filePathOrName || !filePathOrName.trim()) return;
@@ -145,13 +158,10 @@ export function useTabActions({
         t('common.untitled')
       );
       const tabId = `${directExisting.path}_tab_${Date.now()}`;
-      setTabs((prev) => [
-        ...prev,
-        { id: tabId, type, filePath: directExisting.path, title },
-      ]);
+      const focusTab = useSettingsStore.getState().settings.alwaysFocusNewTabs;
+      addTab({ id: tabId, type, filePath: directExisting.path, title }, focusTab);
       recordVisit(tabId, directExisting.path);
-      if (useSettingsStore.getState().settings.alwaysFocusNewTabs) {
-        setActiveTabId(tabId);
+      if (focusTab) {
         void selectFile(directExisting.path);
       }
       return;
@@ -213,13 +223,12 @@ export function useTabActions({
       filePath: targetPath,
       title,
     };
-    setTabs((prev) => [...prev, newTab]);
-    recordVisit(tabId, targetPath);
     const alwaysFocus = useSettingsStore.getState().settings.alwaysFocusNewTabs;
+    addTab(newTab, alwaysFocus);
+    recordVisit(tabId, targetPath);
     if (shouldCreateMissing) {
       if (alwaysFocus) {
         reuseActiveTabRef.current = false;
-        setActiveTabId(tabId);
         void openOrCreateWikilink(filePathOrName);
       } else {
         void invoke('create_file', { filePath: targetPath })
@@ -227,7 +236,6 @@ export function useTabActions({
           .catch(() => {});
       }
     } else if (alwaysFocus) {
-      setActiveTabId(tabId);
       void selectFile(targetPath);
     }
   };

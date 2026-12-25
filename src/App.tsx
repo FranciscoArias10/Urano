@@ -63,6 +63,7 @@ import {
   useFileRecoveryTicker,
   useReloadFilesRewrittenElsewhere,
 } from './app/useBackgroundTasks';
+import { useVaultFileWatcher } from './app/useVaultFileWatcher';
 import { useTabPersistence } from './app/useTabPersistence';
 import { useMainWindowLifecycle } from './app/useMainWindowLifecycle';
 import { useTabFileEvents } from './app/useTabFileEvents';
@@ -449,6 +450,9 @@ const MainApp: React.FC = () => {
 
   // Periodic File Recovery snapshot ticker (recordSnapshot enforces fileRecoveryInterval internally)
   useFileRecoveryTicker(corePlugins, activeVault);
+
+  // Pick up files created, changed or deleted by other programs
+  useVaultFileWatcher(activeVault);
 
   // Reload notes restored from File Recovery in the standalone Settings window
   useReloadFilesRewrittenElsewhere();

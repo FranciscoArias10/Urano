@@ -53,7 +53,6 @@ const PAGE_PREVIEW_CONTEXT_KEYS: PagePreviewContextKey[] = [
   'fileExplorer',
   'properties',
   'bookmarks',
-  'outline',
   'bases',
   'graph',
 ];

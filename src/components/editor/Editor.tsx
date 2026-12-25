@@ -3,6 +3,7 @@ import {
   EditorState,
   EditorSelection,
   Compartment,
+  Text,
   Transaction,
 } from '@codemirror/state';
 import {
@@ -15,6 +16,8 @@ import {
 } from '@codemirror/commands';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { languages } from '@codemirror/language-data';
+import { initialCursorPos } from '../../editor/frontmatter';
+import { openNoteLink } from '../../editor/liveMarkdown';
 import { uranoTheme, uranoSyntax } from '../../editor/theme';
 import {
   createImageDropPasteHandler,
@@ -30,11 +33,10 @@ import {
   URANO_EDITOR_JUMP_EVENT,
 } from '../search/searchEngine';
 import { themeService } from '../../services/themeService';
-import { invoke } from '@tauri-apps/api/core';
 import { useVaultStore } from '../../stores/vaultStore';
 import { FILE_RENAMED_EVENT } from '../../services/linkRefactorService';
 import { getRelativeVaultPath, isPathExcluded, isSamePath, normalizePath } from '../../utils/pathUtils';
-import { formatVaultLink } from '../../utils/linkFormatUtils';
+import { completeWikilink, formatVaultLink } from '../../utils/linkFormatUtils';
 import { UranoMenu, MenuItemData } from '../common/UranoMenu';
 import { useNoticeStore } from '../common/Notice';
 import { useT } from '../../stores/localeStore';
@@ -312,11 +314,17 @@ export const Editor: React.FC<EditorProps> = ({
     };
     traverse(fileTree);
     const q = suggestQuery.toLowerCase();
+    // Names starting with the query first, then names containing it, then folder matches
+    const rank = (baseName: string) => {
+      const idx = baseName.toLowerCase().indexOf(q);
+      return idx === 0 ? 0 : idx > 0 ? 1 : 2;
+    };
     return rawItems
       .filter(
         (entry) =>
           entry.baseName.toLowerCase().includes(q) || entry.relPath.toLowerCase().includes(q)
       )
+      .sort((a, b) => rank(a.baseName) - rank(b.baseName))
       .map((entry) => ({
         ...entry,
         label:
@@ -420,8 +428,10 @@ export const Editor: React.FC<EditorProps> = ({
     destroyExistingView();
     currentPathRef.current = activeFile;
 
+    const doc = Text.of(fileContent.split(/\r\n?|\n/));
     const state = EditorState.create({
-      doc: fileContent,
+      doc,
+      selection: { anchor: initialCursorPos(doc) },
       extensions: [
         history(),
         createBaseKeymap(),
@@ -485,7 +495,12 @@ export const Editor: React.FC<EditorProps> = ({
                   }
                   return query;
                 });
-                setShowSuggest(true);
+                // Only typing opens the menu: just moving through an existing link must not,
+                // since the open menu takes Enter, Tab and the arrow keys
+                const isTyping = update.transactions.some(
+                  (tr) => tr.docChanged && (tr.isUserEvent('input') || tr.isUserEvent('delete'))
+                );
+                if (isTyping) setShowSuggest(true);
 
                 const coords = update.view.coordsAtPos(pos);
                 if (coords) {
@@ -651,8 +666,14 @@ export const Editor: React.FC<EditorProps> = ({
     const currentDoc = viewRef.current.state.doc.toString();
     if (currentDoc !== fileContent && lastDispatchedDocRef.current !== fileContent) {
       lastDispatchedDocRef.current = fileContent;
+      const newDoc = Text.of(fileContent.split(/\r\n?|\n/));
+      // A note still loading starts empty; one changed from outside keeps the cursor in place
+      const anchor = currentDoc
+        ? Math.min(viewRef.current.state.selection.main.head, newDoc.length)
+        : initialCursorPos(newDoc);
       viewRef.current.dispatch({
-        changes: { from: 0, to: currentDoc.length, insert: fileContent },
+        changes: { from: 0, to: currentDoc.length, insert: newDoc },
+        selection: { anchor },
         annotations: [
           Transaction.addToHistory.of(false),
           externalSyncAnnotation.of(true),
@@ -682,13 +703,14 @@ export const Editor: React.FC<EditorProps> = ({
         useWikilinks,
       });
       const from = line.from + openIdx;
-      const textAfter = line.text.slice(pos - line.from);
-      const closeOffset = textAfter.startsWith(']]') ? 2 : 0;
-      const to = pos + closeOffset;
+      const { insert, consumed } = completeWikilink(
+        formattedLink,
+        line.text.slice(pos - line.from)
+      );
 
       view.dispatch({
-        changes: { from, to, insert: formattedLink },
-        selection: { anchor: from + formattedLink.length },
+        changes: { from, to: pos + consumed, insert },
+        selection: { anchor: from + insert.length },
       });
       view.focus();
     }
@@ -698,9 +720,11 @@ export const Editor: React.FC<EditorProps> = ({
 
   // Keyboard navigation inside suggestion menu
   useEffect(() => {
-    if (!showSuggest) return;
+    if (!showSuggest || availableNotes.length === 0) return;
 
     const handleSuggestKeys = (e: KeyboardEvent) => {
+      // Ctrl+Enter, Shift+arrows... keep their own meaning
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         setSuggestIndex((prev) => (prev + 1) % Math.max(1, availableNotes.length));
@@ -710,10 +734,8 @@ export const Editor: React.FC<EditorProps> = ({
           (prev) => (prev - 1 + availableNotes.length) % Math.max(1, availableNotes.length)
         );
       } else if (e.key === 'Enter' || e.key === 'Tab') {
-        if (availableNotes.length > 0) {
-          e.preventDefault();
-          insertWikilink(availableNotes[suggestIndex]);
-        }
+        e.preventDefault();
+        insertWikilink(availableNotes[suggestIndex] ?? availableNotes[0]);
       } else if (e.key === 'Escape') {
         setShowSuggest(false);
       }
@@ -863,9 +885,7 @@ export const Editor: React.FC<EditorProps> = ({
           const target = findLinkTargetAtCursor(view);
           if (!target) break;
           if (/^https?:\/\//i.test(target)) {
-            void invoke('open_file_in_default_app', { filePath: target }).catch(() => {
-              window.open(target, '_blank', 'noopener');
-            });
+            openNoteLink(target);
           } else {
             onOpenInNewTab?.(target);
           }

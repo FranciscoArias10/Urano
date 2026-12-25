@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FileItem } from '../types';
-import { formatVaultLink } from './linkFormatUtils';
+import { formatVaultLink, completeWikilink } from './linkFormatUtils';
 
 const vault = 'C:/Vault';
 const tree: FileItem[] = [
@@ -59,5 +59,20 @@ describe('formatVaultLink', () => {
     expect(
       formatVaultLink({ targetPath: 'C:/Vault/projects/Plan.md', vaultPath: vault, fileTree: tree, newLinkFormat: 'shortest', useWikilinks: true, embed: true })
     ).toBe('![[Plan]]');
+  });
+});
+
+describe('completeWikilink', () => {
+  it('replaces the rest of the link under the cursor', () => {
+    expect(completeWikilink('[[Oculta]]', 'os]] y más')).toEqual({ insert: '[[Oculta]]', consumed: 4 });
+    expect(completeWikilink('[[Oculta]]', ']]')).toEqual({ insert: '[[Oculta]]', consumed: 2 });
+  });
+  it('keeps the alias or heading', () => {
+    expect(completeWikilink('[[Oculta]]', 'os|alias]]')).toEqual({ insert: '[[Oculta', consumed: 2 });
+    expect(completeWikilink('[[Oculta]]', 'os#h]]')).toEqual({ insert: '[[Oculta', consumed: 2 });
+  });
+  it('leaves other text alone', () => {
+    expect(completeWikilink('[[Oculta]]', ' texto [[Otro]]').consumed).toBe(0);
+    expect(completeWikilink('[[Oculta]]', '').consumed).toBe(0);
   });
 });

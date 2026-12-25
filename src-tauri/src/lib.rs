@@ -14,6 +14,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(commands::window::MainWindowBoundsState::default())
+        .manage(commands::watcher::VaultWatcher::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
@@ -92,6 +93,7 @@ pub fn run() {
             commands::webviewer::webviewer_action,
             commands::webviewer::webviewer_state,
             commands::webviewer::webviewer_retain,
+            commands::watcher::watch_vault,
             commands::vault::get_vault_welcome_status,
             commands::vault::mark_vault_welcome_created,
             commands::vault::open_vault,
