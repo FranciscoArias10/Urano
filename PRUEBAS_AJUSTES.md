@@ -77,7 +77,7 @@ Fallos encontrados y arreglados:
 - **Borrar adjuntos al borrar una nota** (6139341): podía borrar el adjunto equivocado (por ejemplo, `banana.png` en lugar de `a.png`). Comprobado en: App.
 - **Actualizar enlaces internos desactivado** (172b4b6): al mover archivos o renombrar carpetas no preguntaba si actualizar los enlaces. Comprobado en: App.
 - **Archivos excluidos** (7316b5b): las reglas coincidían con carpetas situadas por encima de la bóveda.
-  - Comprobado en la app: lo excluido desaparece del selector rápido, la búsqueda, las etiquetas, los enlaces entrantes y las sugerencias. Sigue en el árbol de archivos.
+  - Comprobado en la app: lo excluido desaparece del selector rápido, la búsqueda, las etiquetas y los enlaces entrantes. Sigue en el árbol de archivos. Sin probar en la app: las sugerencias de enlaces y la vista gráfica.
 - **Confirmación al borrar** (3758560): el mensaje no decía si el archivo iba a la papelera.
 
 Probado sin encontrar fallos:
@@ -203,6 +203,10 @@ Necesita que **tú** inicies sesión con Google: yo no lo hago por ti.
 
 - Grabadora de audio: probarla con un micrófono real, incluido el aviso de permiso de Windows.
 - Sincronización y sus ajustes: necesitan la sesión de Google del Llavero.
+
+### Archivos excluidos
+
+- Que lo excluido no salga en las sugerencias de enlaces `[[` ni en la vista gráfica.
 
 ### Limitación conocida
 
