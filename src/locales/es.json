@@ -136,6 +136,7 @@
       "cliDesc": "Permite interactuar con Urano desde la línea de comandos.",
       "cliEnabledNotice": "Interfaz de línea de comandos activada para argumentos de arranque y rutas de bóveda.",
       "cliDisabledNotice": "Interfaz de línea de comandos desactivada.",
+      "cliOpenFailed": "No se pudo abrir «{{path}}». Usa la carpeta de una bóveda, o una nota de una bóveda que ya hayas abierto.",
       "hwAccel": "Aceleración por hardware",
       "hwAccelDesc": "Activa la aceleración por hardware, que usa tu GPU para que Urano vaya más fluido.",
       "hwAccelWarning": "Si lo desactivas, el rendimiento de la aplicación se degradará gravemente.",

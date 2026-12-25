@@ -46,6 +46,7 @@ mod native {
     use wry::{
         dpi::{PhysicalPosition, PhysicalSize},
         NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder,
+        WebViewBuilderExtWindows,
     };
 
     thread_local! {
@@ -141,7 +142,11 @@ mod native {
             let (app_new, id_new) = (app.clone(), id.clone());
             let (app_load, id_load) = (app.clone(), id.clone());
             let (app_title, id_title) = (app.clone(), id.clone());
-            let built = WebViewBuilder::new_with_web_context(&mut context)
+            let mut builder = WebViewBuilder::new_with_web_context(&mut context);
+            if let Some(args) = crate::commands::window::gpu_off_browser_args() {
+                builder = builder.with_additional_browser_args(args);
+            }
+            let built = builder
                 .with_url(&url)
                 .with_bounds(rect(bounds))
                 .with_focused(false)

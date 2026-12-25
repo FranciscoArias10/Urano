@@ -9,7 +9,8 @@ pub use services::vault::validate_vault_path;
 pub fn run() {
     // `.env` (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET) before anything reads the environment.
     commands::drive_sync::load_dotenv();
-    commands::window::apply_saved_hardware_acceleration();
+    let mut context = tauri::generate_context!();
+    commands::window::apply_saved_hardware_acceleration(context.config_mut());
 
     tauri::Builder::default()
         .manage(commands::window::MainWindowBoundsState::default())
@@ -143,6 +144,6 @@ pub fn run() {
             commands::theme::install_community_theme,
             spellcheck::load_hunspell_dictionary,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while building tauri application");
 }

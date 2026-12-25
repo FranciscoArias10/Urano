@@ -156,7 +156,7 @@ export interface SettingTabsContext {
 export const URANO_VERSION: string = __URANO_VERSION__;
 
 export const URANO_REPO = 'FranciscoArias10/Urano';
-export const URANO_DEFAULT_BRANCH = 'main';
+export const URANO_DEFAULT_BRANCH = 'master';
 export const URANO_LICENSE_URL = `https://github.com/${URANO_REPO}/blob/${URANO_DEFAULT_BRANCH}/LICENSE`;
 
 let runtimeVersionPromise: Promise<string> | null = null;

@@ -144,6 +144,39 @@ Probado solo leyendo el código, no en la app:
 - Compositor de notas, Creador de notas únicas, Explorador de archivos, Notas aleatorias, Plantillas, Propiedades, Recuperación de archivos y Vista previa.
 - Leyendo el código, se ocultan sus comandos y sus menús cuando se desactivan.
 
+### Acerca de
+
+Fallos encontrados y arreglados:
+
+- **Ver licencia**: abría una página inexistente (404), porque apuntaba a la rama `main`. Ahora apunta a `master`. La búsqueda de actualizaciones usaba la misma rama como alternativa.
+- **Aceleración por hardware**: desactivarla no tenía efecto y la app seguía usando la GPU. Ahora se aplica a la ventana principal, a la de Ajustes y al visor web al reiniciar.
+- **Línea de comandos**: abrir una nota o una ruta relativa no funcionaba, y si la ruta no existía no se avisaba. Además, Ctrl+R volvía a abrir la ruta inicial.
+  - `urano.exe <carpeta>` abre esa bóveda.
+  - `urano.exe <nota>` abre la nota, si está en una bóveda que ya se haya abierto antes.
+
+Probado sin encontrar fallos: buscar actualizaciones, actualizaciones automáticas (guardar el interruptor), Ayuda, registro de cambios y aviso de arranque lento.
+
+Comprobado en: App.
+
+### Llavero (solo sin sesión iniciada)
+
+- Sin sesión, muestra "Sin conectar" y el botón "Iniciar sesión". Comprobado en: App.
+- Cerrar sesión no se probó: el perfil de prueba comparte el llavero de Windows con la app real, y borraría la sesión de Google de verdad.
+
+### Ajustes de cada complemento
+
+Probados en la app, sin encontrar fallos:
+
+- **Canvas**: ubicación de los lienzos nuevos, rueda del ratón, Ctrl + arrastrar, etiquetas, ajuste a cuadrícula y a objetos, y umbral de zoom.
+- **Compositor de notas**: enlace, incrustación o nada tras extraer; plantilla; confirmación al combinar.
+- **Enlaces entrantes**: mostrarlos en el documento.
+- **Notas diarias**: formato (también con carpetas), carpeta, plantilla y abrir al iniciar.
+- **Paleta de comandos**: los comandos fijados salen primero.
+- **Plantillas**: carpeta y formatos de fecha y hora.
+- **Recuperación de archivos**: intervalo, días de historial, límites y limpiar.
+- **Selector rápido**: solo existentes y adjuntos.
+- **Vista previa de página**: pedir Ctrl, solo en el contexto del editor.
+
 ### Otros arreglos hechos durante la revisión
 
 - **Pestañas** (ef2ae2b): una nota abierta con un lienzo activo no se activaba.
@@ -157,16 +190,11 @@ Probado solo leyendo el código, no en la app:
 
 ### Llavero
 
-- Ver el estado de Google Drive ("Conectado" / "No conectado").
-- Botón **Iniciar sesión**. Necesita que **tú** inicies sesión con Google: yo no lo hago por ti.
-- Botón **Revocar**: cerrar la sesión y comprobar que la sincronización se detiene.
+Necesita que **tú** inicies sesión con Google: yo no lo hago por ti.
+
+- **Iniciar sesión** y ver el estado "Conectado".
+- **Cerrar sesión** y comprobar que la sincronización se detiene.
 - Comprobar que el estado se actualiza a la vez en la ventana de Ajustes y en la principal.
-
-### Acerca de
-
-- Buscar actualizaciones y activar o desactivar las actualizaciones automáticas.
-- Botones "Ayuda", "Ver licencia" y "Registro de cambios".
-- Sección Avanzado: aviso de arranque lento, CLI y aceleración por hardware.
 
 ### Complementos principales
 
@@ -175,16 +203,8 @@ Probado solo leyendo el código, no en la app:
 
 ### Ajustes de cada complemento
 
-- Canvas
-- Compositor de notas: el resto de opciones (la fusión ya se arregló).
-- Enlaces entrantes
-- Notas diarias: carpeta, formato de fecha y plantilla.
-- Paleta de comandos: comandos fijados.
-- Plantillas: carpeta y formatos de fecha y hora.
-- Recuperación de archivos: el resto de opciones (restaurar ya se arregló).
-- Selector rápido
-- Vista previa de página: la opción de pedir Ctrl.
-- Sincronización: necesita la sesión de Google del Llavero.
+- **Sincronización**: necesita la sesión de Google del Llavero.
+- **Vista previa de página**: los contextos distintos del editor (búsqueda, explorador, marcadores, esquema, gráfico, etc.).
 
 ### Pendientes de pestañas ya revisadas
 

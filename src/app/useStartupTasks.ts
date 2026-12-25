@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { useVaultStore } from '../stores/vaultStore';
+import { isNativeVaultFile, useVaultStore } from '../stores/vaultStore';
 import { useSyncStore } from '../stores/syncStore';
 import { translate as translateSettings, useSettingsStore } from '../stores/settingsStore';
 import type { useT } from '../stores/localeStore';
 import { useNoticeStore } from '../components/common/Notice';
 import { checkUranoUpdates } from '../components/settings/settingsTabs';
 import { validateVaultRelativePath } from '../utils/fileNameValidation';
-import { isSamePath, resolveVaultLinkTarget } from '../utils/pathUtils';
+import { isSamePath, normalizePath, resolveVaultLinkTarget } from '../utils/pathUtils';
+
+const LAUNCH_ARGS_DONE_KEY = 'urano_launch_args_done';
 
 interface StartupTasksOptions {
   t: ReturnType<typeof useT>;
@@ -119,12 +121,46 @@ export function useStartupTasks({ t, setVault }: StartupTasksOptions): StartupSt
     };
     window.addEventListener('urano:uri-callback', onUriEvent);
 
+    /** Opens a path given on the command line: a vault folder, or a file of a known vault. */
+    const openLaunchPath = async (path: string) => {
+      const notifyFailure = () =>
+        useNoticeStore
+          .getState()
+          .showNotice(translateSettings('general.cliOpenFailed', { path }), 5000, 'error');
+
+      if (!isNativeVaultFile(path)) {
+        await setVault(path).catch(notifyFailure);
+        return;
+      }
+      const { activeVault, recentVaults } = useVaultStore.getState();
+      const target = normalizePath(path).toLowerCase();
+      const vault = [activeVault, ...recentVaults.map((v) => v.path)].find(
+        (v) => v && target.startsWith(`${normalizePath(v).replace(/\/+$/, '').toLowerCase()}/`)
+      );
+      if (!vault) {
+        notifyFailure();
+        return;
+      }
+      try {
+        if (!isSamePath(activeVault, vault)) await setVault(vault);
+        const file = useVaultStore.getState().files.find((f) => isSamePath(f.path, path));
+        if (file) await useVaultStore.getState().selectFile(file.path);
+        else notifyFailure();
+      } catch {
+        notifyFailure();
+      }
+    };
+
     const processStartupInputs = async () => {
       const queryUri = new URLSearchParams(window.location.search).get('uri');
       if (queryUri) {
         await dispatchUranoUri(queryUri);
       }
       try {
+        // The process keeps its arguments, so a reload (Ctrl+R) would open them again over
+        // whatever the user is working on. sessionStorage lasts exactly one run of the app.
+        if (sessionStorage.getItem(LAUNCH_ARGS_DONE_KEY)) return;
+        sessionStorage.setItem(LAUNCH_ARGS_DONE_KEY, '1');
         const args = await invoke<string[]>('get_launch_args');
         const currentSettings = useSettingsStore.getState().settings;
         for (const arg of args) {
@@ -135,7 +171,7 @@ export function useStartupTasks({ t, setVault }: StartupTasksOptions): StartupSt
             break;
           }
           if (currentSettings.cli && (trimmed.includes('/') || trimmed.includes('\\'))) {
-            await useVaultStore.getState().setVault(trimmed);
+            await openLaunchPath(trimmed);
             break;
           }
         }

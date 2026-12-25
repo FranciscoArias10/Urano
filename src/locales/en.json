@@ -136,6 +136,7 @@
       "cliDesc": "Allow interactions with Urano from the command line.",
       "cliEnabledNotice": "Command line interface enabled for launch arguments and vault paths.",
       "cliDisabledNotice": "Command line interface disabled.",
+      "cliOpenFailed": "Could not open “{{path}}”. Use a vault folder, or a note from a vault you have already opened.",
       "hwAccel": "Hardware acceleration",
       "hwAccelDesc": "Turns on Hardware Acceleration, which uses your GPU to make Urano smoother.",
       "hwAccelWarning": "If you turn this off, app performance will be severely degraded.",

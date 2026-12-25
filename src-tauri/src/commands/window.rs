@@ -436,6 +436,19 @@ pub async fn open_settings_window(
     #[cfg(target_os = "windows")]
     let builder = builder.transparent(true);
 
+    // WebView2 refuses to open a second window whose arguments differ from the first one's
+    #[cfg(target_os = "windows")]
+    let builder = match app
+        .config()
+        .app
+        .windows
+        .first()
+        .and_then(|w| w.additional_browser_args.as_deref())
+    {
+        Some(args) => builder.additional_browser_args(args),
+        None => builder,
+    };
+
     let window = builder.build().map_err(|e| e.to_string())?;
     if is_translucent_window_saved(&app) {
         apply_window_translucency(&window, true, true);
@@ -485,7 +498,17 @@ pub fn append_disable_gpu_arg(existing: &str) -> String {
     }
 }
 
-pub fn apply_saved_hardware_acceleration() {
+/// Arguments wry passes to WebView2 by default. Setting our own replaces them, so they are repeated.
+#[cfg(target_os = "windows")]
+const DEFAULT_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
+
+/// WebView2 arguments with the GPU off, or `None` while hardware acceleration is on.
+#[cfg(target_os = "windows")]
+pub fn gpu_off_browser_args() -> Option<String> {
+    is_hardware_acceleration_disabled().then(|| append_disable_gpu_arg(DEFAULT_BROWSER_ARGS))
+}
+
+fn is_hardware_acceleration_disabled() -> bool {
     let mut candidates = Vec::new();
     if let Some(appdata) = std::env::var_os("APPDATA") {
         candidates.push(std::path::PathBuf::from(appdata).join("com.urano.desktop"));
@@ -504,24 +527,33 @@ pub fn apply_saved_hardware_acceleration() {
         );
     }
 
-    let hw_disabled = candidates.into_iter().any(|dir| {
+    candidates.into_iter().any(|dir| {
         std::fs::read_to_string(dir.join("hardware_acceleration.txt"))
             .map(|v| v.trim().eq_ignore_ascii_case("false"))
             .unwrap_or(false)
-    });
+    })
+}
 
-    if !hw_disabled {
+/// Applies the saved "Hardware acceleration" setting. Must run before any window is created.
+pub fn apply_saved_hardware_acceleration(config: &mut tauri::Config) {
+    if !is_hardware_acceleration_disabled() {
         return;
     }
 
     #[cfg(target_os = "windows")]
     {
-        let existing = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").unwrap_or_default();
-        let next = append_disable_gpu_arg(&existing);
-        if next != existing.trim() {
-            std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", next);
+        // The WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS variable has no effect: wry always sets its own
+        for window in &mut config.app.windows {
+            let current = window
+                .additional_browser_args
+                .as_deref()
+                .unwrap_or(DEFAULT_BROWSER_ARGS);
+            window.additional_browser_args = Some(append_disable_gpu_arg(current));
         }
     }
+
+    #[cfg(not(target_os = "windows"))]
+    let _ = config;
 
     #[cfg(target_os = "linux")]
     {
@@ -548,7 +580,19 @@ pub fn set_hardware_acceleration(app: tauri::AppHandle, enabled: bool) -> Result
 
 #[tauri::command]
 pub fn get_launch_args() -> Vec<String> {
-    std::env::args().skip(1).collect()
+    std::env::args().skip(1).map(absolute_if_path).collect()
+}
+
+/// Makes existing relative paths absolute, since only this process knows the folder it was
+/// launched from. Flags, `urano://` links and anything else are returned untouched.
+fn absolute_if_path(arg: String) -> String {
+    let trimmed = arg.trim();
+    if trimmed.is_empty() || trimmed.starts_with('-') || !std::path::Path::new(trimmed).exists() {
+        return arg;
+    }
+    std::path::absolute(trimmed)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or(arg)
 }
 
 #[cfg(test)]
