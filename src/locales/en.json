@@ -614,6 +614,10 @@
       "confirm": "Confirm file merge",
       "confirmDesc": "Confirm before merging two notes."
     },
+    "audioRecorder": {
+      "microphone": "Microphone",
+      "microphoneDesc": "Let Urano use the microphone to record voice notes."
+    },
     "pagePreview": {
       "requireCtrl": "Require Ctrl to trigger page preview",
       "requireCtrlDesc": "Hold Ctrl (Cmd on macOS) when hovering over a link to trigger page preview.",
@@ -1733,6 +1737,14 @@
     "notRecoverable": "File recovery is off: this change cannot be undone.",
     "done": "Notes converted: {count}",
     "partial": "Notes converted: {done}. Failed: {failed}"
+  },
+  "microphone": {
+    "title": "Urano wants to use the microphone",
+    "reason": "It needs it to record voice notes. It only listens while you are recording.",
+    "hint": "You can change this in Settings → Audio recorder.",
+    "allow": "Allow",
+    "notNow": "Not now",
+    "close": "Close"
   },
   "audioRecorder": {
     "fileName": "Recording",

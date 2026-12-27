@@ -4,6 +4,7 @@ import { useVaultStore } from '../stores/vaultStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { useNoticeStore } from '../components/common/Notice';
 import { frontmatterLineRange } from '../editor/frontmatter';
+import { ensureMicrophoneAccess } from './microphone';
 import { getActiveEditorView } from '../components/editor/activeEditorView';
 import { saveAttachmentToVault } from '../editor/imageExtension';
 import { formatVaultLink } from '../utils/linkFormatUtils';
@@ -27,6 +28,10 @@ export async function startRecording(): Promise<void> {
   useAudioRecorderStore.setState({ status: 'starting' });
   let stream: MediaStream | null = null;
   try {
+    if (!(await ensureMicrophoneAccess())) {
+      useAudioRecorderStore.setState({ status: 'idle' });
+      return;
+    }
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const tracks = stream.getTracks();
     const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((m) =>

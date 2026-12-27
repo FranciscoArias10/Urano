@@ -51,6 +51,9 @@ webkit2gtk = { version = "2.0", default-features = false }
 # Same version Tauri uses. Web viewer pages are created outside Tauri so they never get its IPC.
 [target.'cfg(windows)'.dependencies]
 wry = { version = "0.57", default-features = false, features = ["os-webview"] }
+# Same versions as wry; used to store the microphone permission.
+webview2-com = "0.39"
+windows-core = "0.62"
 
 # Keep our own crate in debug, but optimize dependencies (tauri, wry, tokio, image...)
 # so `tauri dev` IPC, asset streaming and image handling run at near-release speed.

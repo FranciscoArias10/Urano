@@ -5626,6 +5626,8 @@ dependencies = [
  "urlencoding",
  "walkdir",
  "webkit2gtk",
+ "webview2-com",
+ "windows-core",
  "wry",
 ]
 

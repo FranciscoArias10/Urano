@@ -614,6 +614,10 @@
       "confirm": "Confirma la combinación de notas",
       "confirmDesc": "Preguntar antes de combinar dos archivos."
     },
+    "audioRecorder": {
+      "microphone": "Micrófono",
+      "microphoneDesc": "Permitir que Urano use el micrófono para grabar notas de voz."
+    },
     "pagePreview": {
       "requireCtrl": "Requerir Ctrl para activar la vista previa",
       "requireCtrlDesc": "Mantén pulsado Ctrl (Cmd en macOS) al pasar el cursor sobre un enlace para ver la vista previa.",
@@ -1733,6 +1737,14 @@
     "notRecoverable": "Recuperación de archivos está desactivada: este cambio no se podrá deshacer.",
     "done": "Notas convertidas: {count}",
     "partial": "Notas convertidas: {done}. Fallaron: {failed}"
+  },
+  "microphone": {
+    "title": "Urano quiere usar el micrófono",
+    "reason": "Lo necesita para grabar notas de voz. Solo escucha mientras grabas.",
+    "hint": "Puedes cambiarlo en Ajustes → Grabadora de audio.",
+    "allow": "Permitir",
+    "notNow": "Ahora no",
+    "close": "Cerrar"
   },
   "audioRecorder": {
     "fileName": "Grabación",

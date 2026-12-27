@@ -126,7 +126,7 @@ Fallos encontrados y arreglados (1a542db):
 - **Diapositivas**: presenta la nota a pantalla completa. Las diapositivas se separan con `---`. Se probaron las flechas, Espacio, Fin, Esc y los enlaces a otras notas.
 - **Espacios de trabajo**: guarda y carga las pestañas y los paneles. Se guardan en `workspaces.json`, en la carpeta de configuración de la bóveda.
 - **Formato de importación Markdown**: convierte la sintaxis de Roam, Bear y Zettelkasten. Muestra antes qué notas cambian y guarda una captura de cada una en Recuperación de archivos.
-- **Grabadora de audio**: graba, guarda el archivo como adjunto e inserta un reproductor en la nota. Comprobado en la app con un micrófono real, incluido el permiso y la reproducción.
+- **Grabadora de audio**: graba, guarda el archivo como adjunto e inserta un reproductor en la nota. Comprobado en la app con un micrófono real, incluido el permiso y la reproducción. El permiso lo pide ahora una ventana propia de Urano, en el idioma de la app, y se puede quitar en Ajustes → Grabadora de audio.
 - **Visor web**: abre los enlaces en una pestaña de Urano, con atrás, adelante, recargar y barra de direcciones. Las páginas no pueden usar las funciones de Urano ni leer archivos; se comprobó con una página de prueba que lo intentaba.
 
 Al desactivarlos desaparecen sus iconos, sus comandos y el panel de etiquetas.

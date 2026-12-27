@@ -29,6 +29,7 @@ import {
   NoteComposerModalRequest,
 } from './components/noteComposer/NoteComposerModal';
 import { FileRecoveryModal } from './components/recovery/FileRecoveryModal';
+import { MicrophoneModal } from './components/common/MicrophoneModal';
 import { UpdateLinksModal } from './components/common/UpdateLinksModal';
 import { URANO_REVEAL_FOLDER_EVENT } from './utils/bookmarksUtils';
 import { BacklinksPanel } from './components/backlinks/BacklinksPanel';
@@ -1175,6 +1176,8 @@ const MainApp: React.FC = () => {
           onDoNotUpdate={() => resolvePendingRename('skip')}
         />
       )}
+
+      <MicrophoneModal />
 
       {/* Urano Page Preview Hover Popover */}
       {corePlugins['page-preview'] && (

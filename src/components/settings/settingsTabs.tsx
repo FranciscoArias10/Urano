@@ -23,6 +23,7 @@ import { buildCommandPaletteTab } from './tabs/commandPaletteTab';
 import { buildDailyNotesTab } from './tabs/dailyNotesTab';
 import { buildFileRecoveryTab } from './tabs/fileRecoveryTab';
 import { buildNoteComposerTab } from './tabs/noteComposerTab';
+import { buildAudioRecorderTab } from './tabs/audioRecorderTab';
 import { buildPagePreviewTab } from './tabs/pagePreviewTab';
 import { buildQuickSwitcherTab } from './tabs/quickSwitcherTab';
 import { buildSyncTab } from './tabs/syncTab';
@@ -98,6 +99,7 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
   const hotkeys = buildHotkeysTab(c);
   const keychain = buildKeychainTab(c);
   const corePlugins = buildCorePluginsTab(c);
+  const audioRecorder = buildAudioRecorderTab(c);
   const backlinks = buildBacklinksTab(c);
   const canvas = buildCanvasTab(c);
   const commandPalette = buildCommandPaletteTab(c);
@@ -121,6 +123,7 @@ export function useSettingTabs(ctx: SettingTabsContext = {}): SettingTabDef[] {
     canvas,
     noteComposer,
     backlinks,
+    audioRecorder,
     dailyNotes,
     commandPalette,
     templates,

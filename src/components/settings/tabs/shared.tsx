@@ -5,6 +5,7 @@
 import React, { useState, useEffect } from 'react';
 import { LayoutGrid, Terminal, Calendar, History, Merge, ScanEye, FileSearch, RefreshCw, Files, Search, LayoutList, FilePlus2, Presentation, ArrowUpRight, AppWindow, FolderTree, FileInput, Mic, Bookmark, Dices, SlidersHorizontal, Type, Tags, GitFork, Globe } from 'lucide-react';
 import { useSettingsStore, Translate, UranoSettings, CorePluginId, sanitizeConfigFolderOverride } from '../../../stores/settingsStore';
+import { asksForMicrophone } from '../../../services/microphone';
 import { useSyncStore } from '../../../stores/syncStore';
 import { useLocaleStore } from '../../../stores/localeStore';
 import { useVaultStore } from '../../../stores/vaultStore';
@@ -280,9 +281,11 @@ export const CORE_PLUGIN_META: Record<CorePluginId, CorePluginMeta> = {
     hasHotkeys: true,
   },
   'audio-recorder': {
+    tabId: 'audio-recorder',
     nameKey: 'tab.audioRecorder',
     descKey: 'plugin.audioRecorder.desc',
     icon: <Mic size={ICON} />,
+    hasSettings: asksForMicrophone,
     hasHotkeys: true,
   },
   bookmarks: {

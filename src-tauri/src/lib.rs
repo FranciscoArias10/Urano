@@ -94,6 +94,7 @@ pub fn run() {
             commands::webviewer::webviewer_state,
             commands::webviewer::webviewer_retain,
             commands::watcher::watch_vault,
+            commands::microphone::set_microphone_allowed,
             commands::vault::get_vault_welcome_status,
             commands::vault::mark_vault_welcome_created,
             commands::vault::open_vault,
