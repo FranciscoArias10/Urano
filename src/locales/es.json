@@ -1475,6 +1475,7 @@
       "authSuccessUser": "Autenticación exitosa: {name}",
       "authNotCompleted": "No se completó la autorización de Google.",
       "authError": "Error en autenticación: {error}",
+      "stoppedBySignOut": "Sincronización detenida al cerrar sesión.",
       "loggedOut": "Sesión de Google Drive cerrada.",
       "loginRequired": "Inicia sesión en Google Drive para sincronizar.",
       "startingSync": "Iniciando sincronización diferencial con Google Drive...",

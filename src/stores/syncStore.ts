@@ -11,6 +11,7 @@ import {
   SyncSummary,
 } from '../types';
 import { t, hasTranslation } from '../locales/i18n';
+import { useNoticeStore } from '../components/common/Notice';
 import { useVaultStore, VAULT_ITEM_DELETED_EVENT } from './vaultStore';
 import { getConfigFolder, useSettingsStore } from './settingsStore';
 import { isImagePath } from '../services/storageAdapter';
@@ -35,6 +36,8 @@ import { isSamePath, normalizePath } from '../utils/pathUtils';
 export const AUTO_SYNC_DEBOUNCE_MS = 3000;
 export const REMOTE_ROOT_FOLDER = 'Urano Vaults';
 const MAX_LOG_ENTRIES = 200;
+/** Error of a pass stopped by signing out (same literal in Rust `drive_sync/auth.rs`). */
+const SESSION_CLOSED = 'SESSION_CLOSED';
 
 const LS_AUTO_SYNC = 'urano_auto_sync';
 const LS_LAST_SYNCED = 'urano_last_synced';
@@ -268,6 +271,8 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
           applyStatus(online ? 'idle' : 'offline');
           get().addLog(t('sync.log.sessionRestored', { email: profile.email }), 'info');
         } else {
+          // Also reached when the user signs out from the settings window
+          get().cancelPendingAutoSync();
           applyProfile(null);
           applyStatus('idle');
         }
@@ -297,11 +302,13 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
         const msg = t('sync.log.authNotCompleted');
         set({ errorMessage: msg });
         addLog(msg, 'warn');
+        useNoticeStore.getState().showNotice(msg, 5000, 'error');
         return false;
       } catch (err) {
         const message = errorText(err);
         set({ errorMessage: message });
         addLog(t('sync.log.authError', { error: message }), 'error');
+        useNoticeStore.getState().showNotice(message, 5000, 'error');
         return false;
       } finally {
         set({ isAuthenticating: false });
@@ -385,6 +392,11 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
         return true;
       } catch (err) {
         const message = errorText(err);
+        if (message === SESSION_CLOSED) {
+          applyStatus('idle');
+          addLog(t('sync.log.stoppedBySignOut'), 'info');
+          return false;
+        }
         applyStatus('error');
         set({ errorMessage: message });
         addLog(t('sync.log.downloadError', { error: message }), 'error');
@@ -565,6 +577,11 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
         return summary;
       } catch (err) {
         const message = errorText(err);
+        if (message === SESSION_CLOSED) {
+          applyStatus('idle');
+          addLog(t('sync.log.stoppedBySignOut'), 'info');
+          return null;
+        }
         applyStatus(isBrowserOnline() ? 'error' : 'offline');
         set({ errorMessage: message });
         console.error('[Drive Sync] sync_vault_with_drive falló:', message);

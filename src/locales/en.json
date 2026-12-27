@@ -1475,6 +1475,7 @@
       "authSuccessUser": "Authentication successful: {name}",
       "authNotCompleted": "Google authorization was not completed.",
       "authError": "Authentication error: {error}",
+      "stoppedBySignOut": "Sync stopped by signing out.",
       "loggedOut": "Signed out of Google Drive.",
       "loginRequired": "Sign in to Google Drive to sync.",
       "startingSync": "Starting differential sync with Google Drive...",

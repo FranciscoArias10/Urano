@@ -1,6 +1,5 @@
 /** Settings → General (about, account, advanced). */
 import { CircleUser, Timer } from 'lucide-react';
-import { useSyncStore } from '../../../stores/syncStore';
 import { useLocaleStore } from '../../../stores/localeStore';
 import { normalizeLanguageCode } from '../../../locales/languages';
 import { requestAppRelaunch } from '../../../services/relaunchService';
@@ -125,13 +124,7 @@ export function buildGeneralTab(c: SettingTabBuildContext): SettingTabDef {
               <>
                 <SettingButton
                   loading={sync.isAuthenticating}
-                  onClick={async () => {
-                    const ok = await sync.loginWithGoogle();
-                    if (!ok) {
-                      const errMsg = useSyncStore.getState().errorMessage;
-                      if (errMsg) showNotice(errMsg, 5000, 'error');
-                    }
-                  }}
+                  onClick={() => sync.loginWithGoogle()}
                 >
                   {t('general.logIn')}
                 </SettingButton>

@@ -318,6 +318,7 @@ pub(super) async fn sync_vault_with_drive_impl(
     config_dir: Option<String>,
     force_refresh: bool,
 ) -> Result<SyncSummary, String> {
+    let session = SessionGuard::current();
     let token = if force_refresh {
         refresh_access_token(&app).await?
     } else {
@@ -431,6 +432,7 @@ pub(super) async fn sync_vault_with_drive_impl(
 
     // Mirror every local folder (including empty ones) in Drive.
     for dir_rel in &local_dirs {
+        session.check()?;
         if let Err(err) =
             ensure_remote_folder(&client, &token, &vault_remote_id, dir_rel, &mut folder_cache).await
         {
@@ -439,7 +441,12 @@ pub(super) async fn sync_vault_with_drive_impl(
     }
 
     // 4. Execute
+    let mut stopped = false;
     for (index, op) in ops.into_iter().enumerate() {
+        if session.is_closed() {
+            stopped = true;
+            break;
+        }
         emit_progress(&app, op.phase(), index + 1, total_ops, Some(op.rel()));
 
         match op {
@@ -668,9 +675,11 @@ pub(super) async fn sync_vault_with_drive_impl(
     }
 
     // Drop stale manifest entries while preserving unreadable files and failed trash ops so
-    // the next pass retries deletion instead of resurrecting deleted notes.
+    // the next pass retries deletion instead of resurrecting deleted notes. A stopped pass
+    // keeps them all, since some deletions were never attempted.
     manifest.files.retain(|rel, _| {
-        local_files.contains_key(rel)
+        stopped
+            || local_files.contains_key(rel)
             || newly_downloaded.contains(rel)
             || unreadable_files.contains(rel)
             || failed_remote_trash.contains(rel)
@@ -689,6 +698,10 @@ pub(super) async fn sync_vault_with_drive_impl(
     }
 
     emit_progress(&app, "done", total_ops, total_ops, None);
+
+    if stopped {
+        return Err(SESSION_CLOSED.to_string());
+    }
 
     let succeeded = uploaded + downloaded + deleted + conflicts;
     // A 401 means the access token was revoked/expired mid-pass: surface it even when some

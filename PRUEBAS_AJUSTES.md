@@ -77,7 +77,7 @@ Fallos encontrados y arreglados:
 - **Borrar adjuntos al borrar una nota** (6139341): podía borrar el adjunto equivocado (por ejemplo, `banana.png` en lugar de `a.png`). Comprobado en: App.
 - **Actualizar enlaces internos desactivado** (172b4b6): al mover archivos o renombrar carpetas no preguntaba si actualizar los enlaces. Comprobado en: App.
 - **Archivos excluidos** (7316b5b): las reglas coincidían con carpetas situadas por encima de la bóveda.
-  - Comprobado en la app: lo excluido desaparece del selector rápido, la búsqueda, las etiquetas y los enlaces entrantes. Sigue en el árbol de archivos. Sin probar en la app: las sugerencias de enlaces y la vista gráfica.
+  - Comprobado en la app: lo excluido desaparece del selector rápido, la búsqueda, las etiquetas, los enlaces entrantes, las sugerencias de enlaces y la vista gráfica. Sigue en el árbol de archivos.
 - **Confirmación al borrar** (3758560): el mensaje no decía si el archivo iba a la papelera.
 
 Probado sin encontrar fallos:
@@ -178,6 +178,8 @@ Probados en la app, sin encontrar fallos:
 
 ### Otros arreglos hechos durante la revisión
 
+- **Error al iniciar sesión con Google**: desde Llavero, Sincronización y la barra de estado no se avisaba de nada si fallaba. Ahora sale un aviso. Probado en la app con respuestas simuladas de Google.
+- **Cerrar sesión durante una sincronización**: seguía subiendo archivos hasta terminar. Ahora se detiene en el archivo en curso. Probado con respuestas simuladas y un test; falta con una cuenta real.
 - **Archivos creados fuera de Urano**: no aparecían hasta pulsar Ctrl+R. Ahora Urano vigila la bóveda, y los archivos que otro programa crea, edita, renombra o borra se actualizan solos. Si la nota abierta tiene cambios sin guardar, se conservan los tuyos.
 - **Sugerencias de enlaces `[[`**: la lista se abría solo con pasar el cursor por un enlace. Capturaba las flechas y Enter, y Ctrl+Enter cambiaba el enlace en lugar de abrirlo. Ahora solo se abre al escribir.
 - **Abrir un enlace en una pestaña nueva con Ctrl+Enter**: ninguna pestaña quedaba marcada como activa.
@@ -203,10 +205,6 @@ Necesita que **tú** inicies sesión con Google: yo no lo hago por ti.
 
 - Grabadora de audio: probarla con un micrófono real, incluido el aviso de permiso de Windows.
 - Sincronización y sus ajustes: necesitan la sesión de Google del Llavero.
-
-### Archivos excluidos
-
-- Que lo excluido no salga en las sugerencias de enlaces `[[` ni en la vista gráfica.
 
 ### Limitación conocida
 

@@ -60,6 +60,7 @@ pub(super) async fn download_remote_vault_impl(
     config_dir: Option<String>,
     force_refresh: bool,
 ) -> Result<SyncSummary, String> {
+    let session = SessionGuard::current();
     let token = if force_refresh {
         refresh_access_token(app).await?
     } else {
@@ -109,6 +110,9 @@ pub(super) async fn download_remote_vault_impl(
     remote_paths.sort();
 
     for (index, rel_path) in remote_paths.into_iter().enumerate() {
+        if session.is_closed() {
+            break;
+        }
         emit_progress(app, "download", index + 1, total, Some(&rel_path));
         let item = &remote_files[&rel_path];
         let result: Result<String, String> = async {
@@ -146,6 +150,7 @@ pub(super) async fn download_remote_vault_impl(
     let manifest_json = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
     let _ = fs::write(manifest_path, manifest_json);
     emit_progress(app, "done", total, total, None);
+    session.check()?;
 
     if let Some(err) = first_error.as_ref() {
         if is_auth_error(err) {

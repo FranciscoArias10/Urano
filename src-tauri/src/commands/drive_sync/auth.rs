@@ -147,7 +147,38 @@ pub(super) fn is_auth_error(error: &str) -> bool {
         || lower.contains("unauthenticated")
 }
 
+/// Error returned by a pass stopped by a sign-out. The frontend compares it literally
+/// (`SESSION_CLOSED` in `syncStore.ts`).
+pub(super) const SESSION_CLOSED: &str = "SESSION_CLOSED";
+
+/// Number of sign-outs so far, so work started before one can notice it.
+static SIGN_OUTS: AtomicU64 = AtomicU64::new(0);
+
+/// Remembers the session a sync pass started with. The pass keeps its access token in memory,
+/// so without this it would go on uploading after the user signs out.
+#[derive(Clone, Copy)]
+pub(super) struct SessionGuard(u64);
+
+impl SessionGuard {
+    pub(super) fn current() -> Self {
+        Self(SIGN_OUTS.load(Ordering::SeqCst))
+    }
+
+    pub(super) fn is_closed(self) -> bool {
+        self.0 != SIGN_OUTS.load(Ordering::SeqCst)
+    }
+
+    pub(super) fn check(self) -> Result<(), String> {
+        if self.is_closed() {
+            Err(SESSION_CLOSED.to_string())
+        } else {
+            Ok(())
+        }
+    }
+}
+
 pub(super) async fn ensure_valid_token_impl(app: &AppHandle, force_refresh: bool) -> Result<String, String> {
+    let session = SessionGuard::current();
     let auth_path = get_auth_file_path(app);
     if !auth_path.exists() {
         let legacy_path = get_legacy_tokens_path();
@@ -234,6 +265,8 @@ pub(super) async fn ensure_valid_token_impl(app: &AppHandle, force_refresh: bool
     stored.access_token = ref_data.access_token.clone();
     stored.expires_at = now + ref_data.expires_in;
 
+    // Signed out while Google was answering: saving now would bring the session back.
+    session.check()?;
     let _ = token_store::save(&auth_path, &stored);
 
     Ok(stored.access_token)
@@ -504,10 +537,24 @@ pub async fn google_check_auth(app: AppHandle) -> Result<Option<GoogleUserProfil
 
 #[tauri::command]
 pub async fn google_logout(app: AppHandle) -> Result<(), String> {
+    SIGN_OUTS.fetch_add(1, Ordering::SeqCst);
     token_store::delete(&get_auth_file_path(&app));
     let legacy_path = get_legacy_tokens_path();
     if legacy_path.exists() {
         let _ = fs::remove_file(legacy_path);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn session_guard_notices_a_sign_out() {
+        let before = SessionGuard::current();
+        SIGN_OUTS.fetch_add(1, Ordering::SeqCst);
+        assert!(before.is_closed());
+        assert_eq!(before.check(), Err(SESSION_CLOSED.to_string()));
+    }
 }
