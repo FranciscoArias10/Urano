@@ -75,11 +75,10 @@ export const VaultActionsCard: React.FC<VaultActionsCardProps> = ({
         <button
           type="button"
           onClick={onSyncClick}
-          disabled={isAuthenticating}
           className="bg-[var(--interactive-normal)] hover:bg-[var(--interactive-hover)] border border-urano-border text-urano-text hover:text-urano-text font-medium text-[13px] rounded-[5px] h-[32px] px-4 whitespace-nowrap inline-flex items-center justify-center min-w-[86px] transition-colors cursor-pointer text-center"
         >
           {isAuthenticating
-            ? t('vaultManager.options.buttonSigningIn')
+            ? t('settings.sync.openAgain')
             : isAuthenticated
             ? t('vaultManager.options.buttonBrowse')
             : t('vaultManager.options.buttonSignIn')}

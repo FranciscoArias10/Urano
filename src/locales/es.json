@@ -678,7 +678,7 @@
       "syncNow": "Sincronizar ahora",
       "viewLog": "Ver registro",
       "noVault": "Abre una bóveda para sincronizarla.",
-      "connecting": "Iniciando sesión…",
+      "openAgain": "Abrir Google de nuevo",
       "autoSync": "Sincronización automática en tiempo real",
       "autoSyncDesc": "Sube y baja los cambios unos segundos después de editar, crear, renombrar o eliminar algo en la bóveda.",
       "activityLog": "Registro de actividad",
@@ -1655,8 +1655,7 @@
       "openSyncDesc": "Configurar una bóveda sincronizada con una bóveda remota existente.",
       "buttonSignIn": "Iniciar sesión",
       "buttonBrowse": "Explorar",
-      "buttonConnect": "Conectar",
-      "buttonSigningIn": "Iniciando sesión…"
+      "buttonConnect": "Conectar"
     },
     "createForm": {
       "back": "Atrás",

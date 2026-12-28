@@ -248,9 +248,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         ] as MenuItemData[])
       : ([
           {
-            title: t('statusBar.signIn'),
+            title: t(isAuthenticating ? 'settings.sync.openAgain' : 'statusBar.signIn'),
             icon: <LogIn size={14} />,
-            disabled: isAuthenticating,
             action: () => {
               void loginWithGoogle();
             },

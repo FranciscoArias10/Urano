@@ -154,6 +154,14 @@ pub(super) const SESSION_CLOSED: &str = "SESSION_CLOSED";
 /// Number of sign-outs so far, so work started before one can notice it.
 static SIGN_OUTS: AtomicU64 = AtomicU64::new(0);
 
+/// Error of a sign-in abandoned because another one started or finished. The frontend compares
+/// it literally (`LOGIN_REPLACED` in `syncStore.ts`).
+const LOGIN_REPLACED: &str = "LOGIN_REPLACED";
+
+/// Number of the latest sign-in attempt. Closing the browser page cannot be detected, so the
+/// user may ask for a new page at any time and the attempt still waiting gives up.
+static LOGIN_ATTEMPT: AtomicU64 = AtomicU64::new(0);
+
 /// Remembers the session a sync pass started with. The pass keeps its access token in memory,
 /// so without this it would go on uploading after the user signs out.
 #[derive(Clone, Copy)]
@@ -288,12 +296,95 @@ pub async fn refresh_access_token(app: &AppHandle) -> Result<String, String> {
    Tauri Commands
    ============================================================================ */
 
+/// Give the user up to five minutes to finish the consent screen before freeing the port.
+const OAUTH_TIMEOUT_SECS: u64 = 300;
+
+/// Waits for Google to redirect the browser back to `server` and returns the authorization
+/// code. Gives up on timeout or when a newer sign-in attempt starts.
+fn wait_for_auth_code(server: &Server, expected_state: &str, attempt: u64) -> Result<String, String> {
+    let deadline = Instant::now() + Duration::from_secs(OAUTH_TIMEOUT_SECS);
+    loop {
+        if LOGIN_ATTEMPT.load(Ordering::SeqCst) != attempt {
+            return Err(LOGIN_REPLACED.to_string());
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(
+                "Tiempo de espera agotado: no se completó el inicio de sesión en el navegador."
+                    .to_string(),
+            );
+        }
+
+        // Short waits, to notice a newer attempt soon
+        let Some(request) = server
+            .recv_timeout(remaining.min(Duration::from_millis(250)))
+            .map_err(|e| e.to_string())?
+        else {
+            continue;
+        };
+
+        let url_str = format!("http://127.0.0.1{}", request.url());
+        let parsed_url = match Url::parse(&url_str) {
+            Ok(u) => u,
+            Err(_) => {
+                let _ = request.respond(Response::from_string("Bad Request").with_status_code(400));
+                continue;
+            }
+        };
+
+        // Ignore unrelated browser probes (e.g. /favicon.ico, preconnect) and keep listening.
+        if parsed_url.path() != "/callback" {
+            let _ = request.respond(Response::from_string("Not Found").with_status_code(404));
+            continue;
+        }
+
+        let mut code: Option<String> = None;
+        let mut returned_state: Option<String> = None;
+        let mut oauth_error: Option<String> = None;
+        for (k, v) in parsed_url.query_pairs() {
+            match k.as_ref() {
+                "code" => code = Some(v.to_string()),
+                "state" => returned_state = Some(v.to_string()),
+                "error" => oauth_error = Some(v.to_string()),
+                _ => {}
+            }
+        }
+
+        let (html, result) = if returned_state.as_deref() != Some(expected_state) {
+            (
+                oauth_result_page(false, Some("invalid_state")),
+                Err("Estado OAuth inválido (posible CSRF). Intenta iniciar sesión nuevamente.".to_string()),
+            )
+        } else {
+            match (code, oauth_error) {
+                (Some(c), _) => (oauth_result_page(true, None), Ok(c)),
+                (None, Some(e)) => (
+                    oauth_result_page(false, Some(&e)),
+                    Err(format!("Google rechazó el inicio de sesión: {}", e)),
+                ),
+                (None, None) => (
+                    oauth_result_page(false, None),
+                    Err("No se encontró el parámetro 'code' en la respuesta de Google".to_string()),
+                ),
+            }
+        };
+
+        let response = Response::from_string(html).with_header(
+            Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..]).unwrap(),
+        );
+        let _ = request.respond(response);
+
+        return result;
+    }
+}
+
 #[tauri::command]
 pub async fn google_oauth_login(app: AppHandle) -> Result<GoogleUserProfile, String> {
     let (client_id, client_secret) = resolve_credentials();
     if client_id.trim().is_empty() || client_secret.trim().is_empty() {
         return Err("Credenciales de Google OAuth no configuradas. Por favor configura GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en .env".to_string());
     }
+    let attempt = LOGIN_ATTEMPT.fetch_add(1, Ordering::SeqCst) + 1;
     let (verifier, challenge) = generate_pkce();
     let expected_state = generate_oauth_state();
 
@@ -320,82 +411,8 @@ pub async fn google_oauth_login(app: AppHandle) -> Result<GoogleUserProfile, Str
         log::warn!("No se pudo abrir el navegador automáticamente: {}", e);
     }
 
-    /// Give the user up to five minutes to finish the consent screen before freeing the port.
-    const OAUTH_TIMEOUT_SECS: u64 = 300;
-    let state_for_thread = expected_state.clone();
-
-    let auth_code = tokio::task::spawn_blocking(move || -> Result<String, String> {
-        let deadline = Instant::now() + Duration::from_secs(OAUTH_TIMEOUT_SECS);
-        loop {
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                return Err(
-                    "Tiempo de espera agotado: no se completó el inicio de sesión en el navegador."
-                        .to_string(),
-                );
-            }
-
-            let request = server
-                .recv_timeout(remaining)
-                .map_err(|e| e.to_string())?
-                .ok_or_else(|| {
-                    "Tiempo de espera agotado: no se completó el inicio de sesión en el navegador."
-                        .to_string()
-                })?;
-
-            let url_str = format!("http://127.0.0.1{}", request.url());
-            let parsed_url = match Url::parse(&url_str) {
-                Ok(u) => u,
-                Err(_) => {
-                    let _ = request.respond(Response::from_string("Bad Request").with_status_code(400));
-                    continue;
-                }
-            };
-
-            // Ignore unrelated browser probes (e.g. /favicon.ico, preconnect) and keep listening.
-            if parsed_url.path() != "/callback" {
-                let _ = request.respond(Response::from_string("Not Found").with_status_code(404));
-                continue;
-            }
-
-            let mut code: Option<String> = None;
-            let mut returned_state: Option<String> = None;
-            let mut oauth_error: Option<String> = None;
-            for (k, v) in parsed_url.query_pairs() {
-                match k.as_ref() {
-                    "code" => code = Some(v.to_string()),
-                    "state" => returned_state = Some(v.to_string()),
-                    "error" => oauth_error = Some(v.to_string()),
-                    _ => {}
-                }
-            }
-
-            let (html, result) = if returned_state.as_deref() != Some(state_for_thread.as_str()) {
-                (
-                    oauth_result_page(false, Some("invalid_state")),
-                    Err("Estado OAuth inválido (posible CSRF). Intenta iniciar sesión nuevamente.".to_string()),
-                )
-            } else {
-                match (code, oauth_error) {
-                    (Some(c), _) => (oauth_result_page(true, None), Ok(c)),
-                    (None, Some(e)) => (
-                        oauth_result_page(false, Some(&e)),
-                        Err(format!("Google rechazó el inicio de sesión: {}", e)),
-                    ),
-                    (None, None) => (
-                        oauth_result_page(false, None),
-                        Err("No se encontró el parámetro 'code' en la respuesta de Google".to_string()),
-                    ),
-                }
-            };
-
-            let response = Response::from_string(html).with_header(
-                Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..]).unwrap(),
-            );
-            let _ = request.respond(response);
-
-            return result;
-        }
+    let auth_code = tokio::task::spawn_blocking(move || {
+        wait_for_auth_code(&server, &expected_state, attempt)
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -474,6 +491,8 @@ pub async fn google_oauth_login(app: AppHandle) -> Result<GoogleUserProfile, Str
 
     let auth_path = get_auth_file_path(&app);
     token_store::save(&auth_path, &stored)?;
+    // Signed in: any other page still waiting is no longer needed
+    LOGIN_ATTEMPT.fetch_add(1, Ordering::SeqCst);
 
     Ok(profile)
 }
@@ -556,5 +575,30 @@ mod tests {
         SIGN_OUTS.fetch_add(1, Ordering::SeqCst);
         assert!(before.is_closed());
         assert_eq!(before.check(), Err(SESSION_CLOSED.to_string()));
+    }
+
+    #[test]
+    fn a_newer_sign_in_replaces_the_one_waiting() {
+        let first = LOGIN_ATTEMPT.fetch_add(1, Ordering::SeqCst) + 1;
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let waiting = std::thread::spawn(move || wait_for_auth_code(&server, "s1", first));
+        std::thread::sleep(Duration::from_millis(100));
+
+        let second = LOGIN_ATTEMPT.fetch_add(1, Ordering::SeqCst) + 1;
+        let started = Instant::now();
+        assert_eq!(waiting.join().unwrap(), Err(LOGIN_REPLACED.to_string()));
+        assert!(started.elapsed() < Duration::from_secs(2));
+
+        // The new attempt still receives its answer
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let addr = server.server_addr().to_ip().unwrap();
+        let waiting = std::thread::spawn(move || wait_for_auth_code(&server, "s2", second));
+        let mut page = std::net::TcpStream::connect(addr).unwrap();
+        std::io::Write::write_all(
+            &mut page,
+            b"GET /callback?code=abc&state=s2 HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+        )
+        .unwrap();
+        assert_eq!(waiting.join().unwrap(), Ok("abc".to_string()));
     }
 }

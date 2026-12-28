@@ -29,8 +29,8 @@ export function buildKeychainTab(c: SettingTabBuildContext): SettingTabDef {
                 {sync.isAuthenticated ? (
                   <SettingButton onClick={() => sync.logout()}>{t('keychain.revoke')}</SettingButton>
                 ) : (
-                  <SettingButton disabled={sync.isAuthenticating} onClick={() => sync.loginWithGoogle()}>
-                    {t('keychain.signIn')}
+                  <SettingButton onClick={() => sync.loginWithGoogle()}>
+                    {sync.isAuthenticating ? t('sync.openAgain') : t('keychain.signIn')}
                   </SettingButton>
                 )}
               </>

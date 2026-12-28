@@ -678,7 +678,7 @@
       "syncNow": "Sync now",
       "viewLog": "View log",
       "noVault": "Open a vault to sync it.",
-      "connecting": "Signing in…",
+      "openAgain": "Open Google again",
       "autoSync": "Automatic real-time sync",
       "autoSyncDesc": "Upload and download changes a few seconds after you edit, create, rename or delete anything in the vault.",
       "activityLog": "Activity log",
@@ -1655,8 +1655,7 @@
       "openSyncDesc": "Set up a synced vault with existing remote vault.",
       "buttonSignIn": "Sign in",
       "buttonBrowse": "Browse",
-      "buttonConnect": "Connect",
-      "buttonSigningIn": "Signing in…"
+      "buttonConnect": "Connect"
     },
     "createForm": {
       "back": "Back",

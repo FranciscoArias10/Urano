@@ -46,8 +46,8 @@ export function buildSyncTab(c: SettingTabBuildContext): SettingTabDef {
               <SettingButton onClick={() => sync.logout()}>{t('sync.disconnect')}</SettingButton>
             </div>
           ) : (
-            <SettingButton cta disabled={sync.isAuthenticating} onClick={() => sync.loginWithGoogle()}>
-              {sync.isAuthenticating ? t('sync.connecting') : t('sync.connect')}
+            <SettingButton cta onClick={() => sync.loginWithGoogle()}>
+              {sync.isAuthenticating ? t('sync.openAgain') : t('sync.connect')}
             </SettingButton>
           ),
         },

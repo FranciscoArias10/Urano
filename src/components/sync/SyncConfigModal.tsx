@@ -310,12 +310,11 @@ export const SyncConfigModal: React.FC = () => {
               </div>
               <button
                 type="button"
-                disabled={isAuthenticating}
                 onClick={() => void loginWithGoogle()}
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-60 text-white font-medium transition-colors shadow-lg shadow-orange-600/20 cursor-pointer"
               >
                 {isAuthenticating ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
-                {isAuthenticating ? t('settings.sync.connecting') : t('settings.sync.connect')}
+                {isAuthenticating ? t('settings.sync.openAgain') : t('settings.sync.connect')}
               </button>
               {errorMessage && (
                 <div

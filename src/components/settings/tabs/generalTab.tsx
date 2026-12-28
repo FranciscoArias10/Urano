@@ -123,10 +123,9 @@ export function buildGeneralTab(c: SettingTabBuildContext): SettingTabDef {
             ) : (
               <>
                 <SettingButton
-                  loading={sync.isAuthenticating}
                   onClick={() => sync.loginWithGoogle()}
                 >
-                  {t('general.logIn')}
+                  {sync.isAuthenticating ? t('sync.openAgain') : t('general.logIn')}
                 </SettingButton>
               </>
             ),

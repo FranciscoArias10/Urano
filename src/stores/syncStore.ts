@@ -38,6 +38,9 @@ export const REMOTE_ROOT_FOLDER = 'Urano Vaults';
 const MAX_LOG_ENTRIES = 200;
 /** Error of a pass stopped by signing out (same literal in Rust `drive_sync/auth.rs`). */
 const SESSION_CLOSED = 'SESSION_CLOSED';
+/** Error of a sign-in replaced by a newer one (same literal in Rust `drive_sync/auth.rs`). */
+const LOGIN_REPLACED = 'LOGIN_REPLACED';
+let loginAttempt = 0;
 
 const LS_AUTO_SYNC = 'urano_auto_sync';
 const LS_LAST_SYNCED = 'urano_last_synced';
@@ -284,8 +287,10 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
     },
 
     loginWithGoogle: async () => {
-      const { addLog, isAuthenticating } = get();
-      if (isAuthenticating) return false;
+      // Calling it again while waiting opens a new Google page and drops the previous one:
+      // there is no way to know that the user closed it.
+      const { addLog } = get();
+      const attempt = ++loginAttempt;
       set({ isAuthenticating: true, errorMessage: null });
       addLog(t('sync.log.startingAuth'), 'info');
       try {
@@ -306,12 +311,13 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
         return false;
       } catch (err) {
         const message = errorText(err);
+        if (message === LOGIN_REPLACED) return false;
         set({ errorMessage: message });
         addLog(t('sync.log.authError', { error: message }), 'error');
         useNoticeStore.getState().showNotice(message, 5000, 'error');
         return false;
       } finally {
-        set({ isAuthenticating: false });
+        if (attempt === loginAttempt) set({ isAuthenticating: false });
       }
     },
 
