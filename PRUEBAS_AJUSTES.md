@@ -178,7 +178,7 @@ Probados en la app, sin encontrar fallos:
 
 ### Otros arreglos hechos durante la revisión
 
-- **Cerrar la página de Google sin entrar**: el botón se quedaba bloqueado hasta 5 minutos. Ahora dice "Abrir Google de nuevo" y se puede pulsar cuantas veces haga falta. Probado con tests y respuestas simuladas.
+- **Cerrar la página de Google sin entrar**: el botón se quedaba bloqueado hasta 5 minutos. Ahora dice "Abrir Google de nuevo" y se puede pulsar cuantas veces haga falta. Comprobado en la app con Google.
 - **Error al iniciar sesión con Google**: desde Llavero, Sincronización y la barra de estado no se avisaba de nada si fallaba. Ahora sale un aviso. Probado en la app con respuestas simuladas de Google.
 - **Cerrar sesión durante una sincronización**: seguía subiendo archivos hasta terminar. Ahora se detiene en el archivo en curso. Comprobado con una cuenta real: paró tras 8 de 40 archivos.
 - **Sincronización que perdía cambios**: Google tarda unos segundos en anunciar un cambio reciente, y Urano actuaba con datos viejos. Podía sobrescribir lo que otro equipo acababa de subir, sin crear la copia "(Conflicto …)". También podía mandar a `.urano/trash` una nota recién subida desde el mismo equipo. Ahora consulta el archivo en Drive antes de sobrescribirlo o borrarlo.
