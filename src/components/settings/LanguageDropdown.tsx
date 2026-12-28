@@ -1,9 +1,5 @@
 /**
- * Desplegable de idioma de Ajustes → General y Administrador de Bóvedas, réplica de Urano.
- *
- * Evidencia (REA, `urano.asar`):
- *   app.js  → `e.addDropdown(d => { for (code of Fy) d.addOption(code, Oy[code]); d.setValue(cur) })`
- *   app.css → `.dropdown { ... }`
+ * Desplegable de idioma de Ajustes → General y Administrador de Bóvedas.
  *
  * Soporta `direction="up"` para menús ubicados en la parte inferior (como en el modal de
  * administrar bóvedas) y `direction="down"` para configuraciones generales.

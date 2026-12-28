@@ -120,7 +120,7 @@
       "account": "Account",
       "yourAccount": "Your account",
       "yourAccountDescNoLogin": "You're not signed in. Sign in with Google to sync your vaults with Google Drive.",
-      "yourAccountDesc": "You're currently signed in as {{name}} ({{email}}).",
+      "yourAccountDesc": "Connected as {{name}} ({{email}}).",
       "logIn": "Log in",
       "logOut": "Log out",
       "manage": "Manage",
@@ -320,7 +320,7 @@
         "folder": "In the folder specified below"
       },
       "newFileFolderPath": "Folder to create new notes in",
-      "newFileFolderPathDesc": "Newly created notes will appear in this folder.",
+      "newFileFolderPathDesc": "Every note you create is saved here.",
       "attachmentLocation": "Default location for new attachments",
       "attachmentLocationDesc": "Where newly added attachments are placed.",
       "attachmentLocationOptions": {
@@ -332,7 +332,7 @@
       "attachmentFolderPath": "Attachment folder path",
       "attachmentFolderPathDesc": "Place newly created attachment files, such as images created via drag-and-drop or audio recordings, in this folder.",
       "attachmentSubfolderPath": "Subfolder name",
-      "attachmentSubfolderPathDesc": "If your file is in “vault/folder”, and you set subfolder name to “attachments”, attachments will be saved to “vault/folder/attachments”.",
+      "attachmentSubfolderPathDesc": "Created next to each note. For example, with the name “attachments”, those of a note in “vault/travel” are saved in “vault/travel/attachments”.",
       "attachmentDefaultPlaceholder": "Attachments",
       "linksHeading": "Links",
       "newLinkFormat": "New link format",
@@ -347,7 +347,7 @@
       "useWikilinks": "Use [[Wikilinks]]",
       "useWikilinksDesc": "Auto-generate Wikilinks for [[links]] and ![[images]] instead of Markdown links and images. Disable this option to generate Markdown links instead.",
       "detectAllFileExtensions": "Show all file types",
-      "detectAllFileExtensionsDesc": "Show files with any extension even if Urano can't open them natively, so you can link to them and see them in File Explorer and Quick Switcher.",
+      "detectAllFileExtensionsDesc": "Include files Urano cannot open in the explorer and the quick switcher, so you can link to them.",
       "detectAllFileTypes": "Detect all file types",
       "detectAllFileTypesDesc": "Show files with any extension even if Urano cannot open them natively.",
       "trashHeading": "Trash",
@@ -526,7 +526,7 @@
         "folder": "In the folder specified below"
       },
       "defaultFolder": "Folder to create new canvas files in",
-      "defaultFolderDesc": "Newly created canvas files will appear under this folder.",
+      "defaultFolderDesc": "Every canvas you create is saved here.",
       "defaultFolderPlaceholder": "Example: folder 1/folder",
       "wheelBehavior": "Default wheel behavior",
       "wheelBehaviorOptions": {
@@ -1068,8 +1068,8 @@
   },
   "dailyNotes": {
     "notices": {
-      "noPrevious": "There's no daily note before this one.",
-      "noNext": "There's no daily note after this one.",
+      "noPrevious": "This is your earliest daily note.",
+      "noNext": "This is your latest daily note.",
       "templateReadFailed": "Could not read the daily note template."
     }
   },
@@ -1202,7 +1202,7 @@
       "copyImage": "Copy image"
     },
     "notices": {
-      "nameExists": "There's already a file with the same name",
+      "nameExists": "That name is already taken in this folder",
       "renameFolderError": "Failed to rename folder",
       "renameFileError": "Failed to rename file",
       "invalidName": "Invalid name",
@@ -1597,12 +1597,12 @@
     "errors": {
       "nameEmpty": "File name cannot be empty.",
       "nameBadDotfile": "File name must not start with a dot.",
-      "nameInvalidChars": "File name cannot contain any of these characters: * \" \\ / < > : | ?",
+      "nameInvalidChars": "Remove these characters from the name, the system does not allow them: * \" \\ / < > : | ?",
       "nameUnsafeLinkChars": "Links will not work with file names containing any of these characters: # ^ [ ] |",
-      "nameTrailingDot": "File names cannot end with a dot or a space.",
+      "nameTrailingDot": "Remove the dot or space at the end of the name.",
       "nameReserved": "File name is forbidden: {name}",
       "nameTooLong": "File name cannot exceed {max} characters.",
-      "nameExists": "There's already a file with the same name",
+      "nameExists": "That name is already taken in this folder",
       "renameFailed": "Failed to rename file."
     }
   },

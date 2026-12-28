@@ -6,8 +6,8 @@ export interface ProgressBarScreenProps {
 }
 
 /**
- * Obsidian 1:1 Startup Loading Progress Bar Screen
- * Evidence: REA extraction of /usr/lib/obsidian/app.asar/app.js & app.css
+ * Loading screen shown while the workspace is being prepared. `index.html` draws the same one
+ * before the app loads, so the change between them is not noticeable.
  */
 export const ProgressBarScreen: React.FC<ProgressBarScreenProps> = ({
   message,
@@ -15,19 +15,12 @@ export const ProgressBarScreen: React.FC<ProgressBarScreenProps> = ({
 }) => {
   return (
     <div
-      className={`progress-bar-container${isFadingOut ? ' is-fading-out' : ''}`}
+      className={`urano-loading${isFadingOut ? ' is-fading-out' : ''}`}
       role="progressbar"
       aria-label={message || 'Cargando...'}
     >
-      <div className="progress-bar">
-        {message && <div className="progress-bar-message u-center-text">{message}</div>}
-        <div className="progress-bar-indicator">
-          <div className="progress-bar-line" />
-          <div className="progress-bar-subline mod-increase" />
-          <div className="progress-bar-subline mod-decrease" />
-        </div>
-        <div className="progress-bar-context" />
-      </div>
+      {message && <div className="urano-loading-message">{message}</div>}
+      <div className="urano-loading-bar" />
     </div>
   );
 };

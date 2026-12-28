@@ -49,77 +49,42 @@
       html.no-splash #app-splash-screen {
         display: none !important;
       }
-      .progress-bar-container {
+      /* Same loading screen as .urano-loading in src/index.css */
+      .urano-loading {
         position: fixed;
         inset: 0;
-        height: 100%;
-        width: 100%;
-        background-color: var(--splash-bg, #1c1c1c);
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        overflow: hidden;
         z-index: 10000;
-        opacity: 1;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 32px;
+        background: var(--splash-bg, #1c1c1c);
         transition: opacity 150ms ease-out;
       }
-      .progress-bar {
-        position: relative;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        padding: 8px;
-        width: 100%;
-        max-width: 100%;
-      }
-      .progress-bar-message {
-        margin-bottom: 32px;
+      .urano-loading-message {
         color: var(--splash-muted, #888888);
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
-        font-size: 15px;
-        font-weight: 500;
+        font: 500 15px/1.5 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
         text-align: center;
         user-select: none;
       }
-      .progress-bar-indicator {
-        position: relative;
+      .urano-loading-bar {
+        width: min(90vw, 400px);
         height: 8px;
-        margin: 0 auto;
-        width: 90vw;
-        max-width: 400px;
         overflow: hidden;
         border-radius: 4px;
-        background-color: var(--splash-track, #282828);
+        background: color-mix(in srgb, var(--splash-accent, #e06c1b) 35%, transparent);
       }
-      .progress-bar-line {
-        position: absolute;
-        opacity: 0.35;
-        background-color: var(--splash-accent, #e06c1b);
-        width: 100%;
-        height: 8px;
+      .urano-loading-bar::after {
+        content: '';
+        display: block;
+        width: 35%;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--splash-accent, #e06c1b);
+        animation: urano-loading 1.1s ease-in-out infinite alternate;
       }
-      .progress-bar-subline {
-        position: absolute;
-        background-color: var(--splash-accent, #e06c1b);
-        height: 8px;
-        width: 100%;
-        transform-origin: left center;
-      }
-      .progress-bar-subline.mod-increase {
-        animation: progress-increase 2s infinite;
-      }
-      .progress-bar-subline.mod-decrease {
-        animation: progress-decrease 2s 0.5s infinite;
-      }
-      @keyframes progress-increase {
-        from { transform: translateX(-5%) scaleX(0.05); }
-        to { transform: translateX(130%) scaleX(1); }
-      }
-      @keyframes progress-decrease {
-        from { transform: translateX(-80%) scaleX(0.8); }
-        to { transform: translateX(110%) scaleX(0.1); }
+      @keyframes urano-loading {
+        to { transform: translateX(186%); }
       }
     </style>
     <script>
@@ -190,15 +155,9 @@
   </head>
   <body class="overflow-hidden select-none theme-dark" style="background-color: var(--splash-bg, #1c1c1c);">
     <div id="root" class="h-full w-full flex flex-col" style="background-color: var(--splash-bg, #1c1c1c);">
-      <div id="app-splash-screen" class="progress-bar-container">
-        <div class="progress-bar">
-          <div class="progress-bar-message" id="app-splash-message">Cargando Urano...</div>
-          <div class="progress-bar-indicator">
-            <div class="progress-bar-line"></div>
-            <div class="progress-bar-subline mod-increase"></div>
-            <div class="progress-bar-subline mod-decrease"></div>
-          </div>
-        </div>
+      <div id="app-splash-screen" class="urano-loading">
+        <div class="urano-loading-message" id="app-splash-message">Cargando Urano...</div>
+        <div class="urano-loading-bar"></div>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

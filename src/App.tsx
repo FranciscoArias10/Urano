@@ -987,16 +987,10 @@ const MainApp: React.FC = () => {
                 </EditorErrorBoundary>
               ) : isLoading ? (
                 <div className="flex-1 h-full flex flex-col items-center justify-center p-8 text-center bg-urano-bg select-none">
-                  <div className="progress-bar" style={{ maxWidth: '400px' }}>
-                    <div className="progress-bar-message">
-                      {loadingMessage || t('startUp.loadingVault') || t('common.loading')}
-                    </div>
-                    <div className="progress-bar-indicator">
-                      <div className="progress-bar-line" />
-                      <div className="progress-bar-subline mod-increase" />
-                      <div className="progress-bar-subline mod-decrease" />
-                    </div>
+                  <div className="urano-loading-message mb-8">
+                    {loadingMessage || t('startUp.loadingVault') || t('common.loading')}
                   </div>
+                  <div className="urano-loading-bar" />
                 </div>
               ) : (
                 <EmptyTabState
@@ -1188,7 +1182,7 @@ const MainApp: React.FC = () => {
       {/* Urano Floating Notices */}
       <NoticeContainer />
 
-      {/* Obsidian 1:1 Startup Loading Progress Bar */}
+      {/* Loading screen */}
       {isStartupLoading && (
         <ProgressBarScreen
           message={startupMessage || t('startUp.loadingVault')}
