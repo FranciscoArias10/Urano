@@ -92,11 +92,27 @@ export const TabBar: React.FC<TabBarProps> = ({
   const [contextMenu, setContextMenu] = useState<MenuState | null>(null);
   const [tabListMenu, setTabListMenu] = useState<MenuState | null>(null);
   const tabListButtonRef = useRef<HTMLSpanElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
 
   const activeIndex = useMemo(
     () => tabs.findIndex((t) => t.id === activeTabId),
     [tabs, activeTabId]
   );
+
+  /* When the tabs do not fit, keep the active one in view: on opening or selecting it, and
+     when the bar gets narrower (window or sidebar resized). */
+  useEffect(() => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const showActive = () =>
+      strip
+        .querySelector('.workspace-tab-header.is-active')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    showActive();
+    const observer = new ResizeObserver(showActive);
+    observer.observe(strip);
+    return () => observer.disconnect();
+  }, [activeTabId, tabs.length]);
 
   /** Graph tabs resolve their label at render time so it follows the active language. */
   const tabLabel = (tab: TabItem) => {
@@ -223,7 +239,7 @@ export const TabBar: React.FC<TabBarProps> = ({
           data-tauri-drag-region
         >
           {/* Tabs ------------------------------------------------------ */}
-          <div className="workspace-tab-header-container-inner">
+          <div className="workspace-tab-header-container-inner" ref={stripRef}>
             {tabs.map((tab, index) => {
               const isActive = tab.id === activeTabId;
               const isBeforeActive = activeIndex > 0 && index === activeIndex - 1;
