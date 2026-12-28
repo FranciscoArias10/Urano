@@ -19,14 +19,14 @@ Para cada punto se indica cómo se comprobó:
 
 Fallos encontrados y arreglados:
 
-- **Temas de la comunidad** (6be3976): no se aplicaban nunca.
-- **Fragmentos CSS** (6be3976): al desactivar uno, seguía aplicado en la ventana principal.
-- **Fuente del texto** (6be3976): el editor y el título de la nota usaban la fuente de la interfaz. El código en línea ahora usa la fuente monoespaciada.
-- **Tamaño de la fuente** (6be3976): el título de la nota no cambiaba de tamaño, y Ctrl + rueda del ratón no funcionaba.
-- **Color de acento** (6be3976): el cursor, la selección, el lienzo, el gráfico y varios modales usaban un naranja fijo en vez del color de acento.
-- **Ventana translúcida** (87b82c1): no hacía nada. Ahora aplica el efecto Acrylic nativo de Windows.
-- **Colores de fondo** (3180304): no coincidían con los de Obsidian, ni en la barra de pestañas ni en la cinta lateral.
-- **Título de la ventana de Ajustes** (6be3976): seguía apareciendo como "Settings" aunque el idioma fuera español.
+- **Temas de la comunidad** (8ad750d): no se aplicaban nunca.
+- **Fragmentos CSS** (8ad750d): al desactivar uno, seguía aplicado en la ventana principal.
+- **Fuente del texto** (8ad750d): el editor y el título de la nota usaban la fuente de la interfaz. El código en línea ahora usa la fuente monoespaciada.
+- **Tamaño de la fuente** (8ad750d): el título de la nota no cambiaba de tamaño, y Ctrl + rueda del ratón no funcionaba.
+- **Color de acento** (8ad750d): el cursor, la selección, el lienzo, el gráfico y varios modales usaban un naranja fijo en vez del color de acento.
+- **Ventana translúcida** (4510610): no hacía nada. Ahora aplica el efecto Acrylic nativo de Windows.
+- **Colores de fondo** (160bce3): no coincidían con los de Obsidian, ni en la barra de pestañas ni en la cinta lateral.
+- **Título de la ventana de Ajustes** (8ad750d): seguía apareciendo como "Settings" aunque el idioma fuera español.
 
 Comprobado en: App.
 
@@ -34,27 +34,27 @@ Comprobado en: App.
 
 Fallos encontrados y arreglados:
 
-- **Zoom con el teclado** (5e76bb5): Ctrl+= y Ctrl+- iban del 50 % al 200 %, pero el control deslizante solo admite del 70 % al 150 %. Al reiniciar se perdía el zoom.
-- **Menús nativos** (99b7742): solo afectaba al menú del editor. Ahora todos los menús usan los del sistema operativo.
-- **Estilo del marco de la ventana** (d04f4f6): la descripción avisaba de un reinicio que no hace falta.
+- **Zoom con el teclado** (b77cf19): Ctrl+= y Ctrl+- iban del 50 % al 200 %, pero el control deslizante solo admite del 70 % al 150 %. Al reiniciar se perdía el zoom.
+- **Menús nativos** (ff41c0f): solo afectaba al menú del editor. Ahora todos los menús usan los del sistema operativo.
+- **Estilo del marco de la ventana** (81fe929): la descripción avisaba de un reinicio que no hace falta.
 
 Comprobado en: App.
 
 ### Editor
 
-Fallos encontrados y arreglados en el commit 3758560:
+Fallos encontrados y arreglados en el commit d3d3c2b:
 
 - **Listas inteligentes**: Tab en cualquier punto de un elemento de lista ahora sangra el elemento entero.
 - **Listas inteligentes desactivadas**: Enter ya no continúa la lista.
 - **Emparejar corchetes y emparejar sintaxis Markdown**: ahora son opciones independientes. La de Markdown envuelve la selección al escribir `*`, `_`, `~`, `=` o `` ` ``.
 - **Propiedades en el documento: Ocultas**: ahora pliega las propiedades en la vista previa en vivo.
 
-Fallos encontrados y arreglados en el commit 602140d:
+Fallos encontrados y arreglados en el commit a0ab9b9:
 
 - **Propiedades en el documento: Visibles**: se muestran como un bloque de propiedades. Las opciones "Código fuente" y "Ocultas" también se probaron.
 - **Números de línea y flechas de plegado**: ya no se desalinean. Se desalineaban por las líneas horizontales y las citas.
 
-Fallos encontrados y arreglados en el commit 182b525:
+Fallos encontrados y arreglados en el commit c7d4de3:
 
 - **Plegar encabezados y plegar por sangría**: ahora son opciones independientes.
 - **Vista por defecto de pestañas nuevas y modo de edición por defecto**: ahora se aplican a cada pestaña nueva, no solo al arrancar.
@@ -62,7 +62,7 @@ Fallos encontrados y arreglados en el commit 182b525:
 - **Emparejar corchetes**: Retroceso dentro de un par vacío borra los dos caracteres.
 - **Derecha a izquierda**: las listas anidadas en la vista de lectura se sangran desde la derecha.
 
-Fallo encontrado y arreglado en el commit 4dc5578:
+Fallo encontrado y arreglado en el commit 5c2a232:
 
 - **Conversión automática de HTML**: el HTML pegado que contenía imágenes llegaba como texto plano. Ahora se convierte a Markdown.
   - Comprobado en la app: Ctrl+V convierte el HTML con y sin imágenes, y Ctrl+Shift+V pega texto plano.
@@ -73,12 +73,12 @@ Comprobado en: App.
 
 Fallos encontrados y arreglados:
 
-- **Carpetas de notas nuevas, de adjuntos y de lienzos** (d7f561e): una ruta como `../fuera` creaba archivos fuera de la bóveda. Comprobado en: App.
-- **Borrar adjuntos al borrar una nota** (6139341): podía borrar el adjunto equivocado (por ejemplo, `banana.png` en lugar de `a.png`). Comprobado en: App.
-- **Actualizar enlaces internos desactivado** (172b4b6): al mover archivos o renombrar carpetas no preguntaba si actualizar los enlaces. Comprobado en: App.
-- **Archivos excluidos** (7316b5b): las reglas coincidían con carpetas situadas por encima de la bóveda.
+- **Carpetas de notas nuevas, de adjuntos y de lienzos** (aa32adc): una ruta como `../fuera` creaba archivos fuera de la bóveda. Comprobado en: App.
+- **Borrar adjuntos al borrar una nota** (aa8d058): podía borrar el adjunto equivocado (por ejemplo, `banana.png` en lugar de `a.png`). Comprobado en: App.
+- **Actualizar enlaces internos desactivado** (1d742cc): al mover archivos o renombrar carpetas no preguntaba si actualizar los enlaces. Comprobado en: App.
+- **Archivos excluidos** (2e7980d): las reglas coincidían con carpetas situadas por encima de la bóveda.
   - Comprobado en la app: lo excluido desaparece del selector rápido, la búsqueda, las etiquetas, los enlaces entrantes, las sugerencias de enlaces y la vista gráfica. Sigue en el árbol de archivos.
-- **Confirmación al borrar** (3758560): el mensaje no decía si el archivo iba a la papelera.
+- **Confirmación al borrar** (d3d3c2b): el mensaje no decía si el archivo iba a la papelera.
 
 Probado sin encontrar fallos:
 
@@ -88,10 +88,10 @@ Probado sin encontrar fallos:
 
 Fallos encontrados y arreglados:
 
-- **Botón "+"** (3758560): reemplazaba el atajo por defecto en lugar de añadir otro.
-- **Atajos que usa el editor** (9f5e3eb): CodeMirror atendía antes algunas teclas que Urano usa. Por ejemplo, Ctrl+I no ponía cursiva.
+- **Botón "+"** (d3d3c2b): reemplazaba el atajo por defecto en lugar de añadir otro.
+- **Atajos que usa el editor** (f5bc22d): CodeMirror atendía antes algunas teclas que Urano usa. Por ejemplo, Ctrl+I no ponía cursiva.
   - Comprobado en el navegador: Ctrl+I, Ctrl+B, Ctrl+Z, Ctrl+A y Ctrl+Fin.
-- **Atajos repetidos** (374ea88): no había aviso al asignar una tecla que ya usaba otro comando. Ahora sale en rojo, con el nombre del otro comando.
+- **Atajos repetidos** (949e2ef): no había aviso al asignar una tecla que ya usaba otro comando. Ahora sale en rojo, con el nombre del otro comando.
 
 Probado sin encontrar fallos:
 
@@ -112,7 +112,7 @@ Funciona bien:
 - Las pestañas de ajustes de cada complemento desaparecen y vuelven.
 - Los comandos de la paleta desaparecen y vuelven.
 
-Fallos encontrados y arreglados (1a542db):
+Fallos encontrados y arreglados (5075804):
 
 - **Nuevo lienzo**: seguía en el menú del explorador de archivos (raíz y carpetas) con Canvas desactivado.
 - **Insertar → Nueva base**: seguía en el menú del editor con Bases desactivado.
@@ -186,10 +186,10 @@ Probados en la app, sin encontrar fallos:
 - **Sugerencias de enlaces `[[`**: la lista se abría solo con pasar el cursor por un enlace. Capturaba las flechas y Enter, y Ctrl+Enter cambiaba el enlace en lugar de abrirlo. Ahora solo se abre al escribir.
 - **Abrir un enlace en una pestaña nueva con Ctrl+Enter**: ninguna pestaña quedaba marcada como activa.
 - **Propiedades al abrir una nota**: se veía el YAML en lugar del bloque de propiedades.
-- **Pestañas** (ef2ae2b): una nota abierta con un lienzo activo no se activaba.
-- **Recuperación de archivos** (ef2ae2b): al restaurar una nota desde Ajustes, la ventana principal no la recargaba.
-- **Compositor de notas** (ef2ae2b): al fusionar, se perdía la nota de destino.
-- **Cambiar de idioma con `tauri dev`** (34e409f): ahora recarga la ventana en lugar de cerrar la app.
+- **Pestañas** (3475ca4): una nota abierta con un lienzo activo no se activaba.
+- **Recuperación de archivos** (3475ca4): al restaurar una nota desde Ajustes, la ventana principal no la recargaba.
+- **Compositor de notas** (3475ca4): al fusionar, se perdía la nota de destino.
+- **Cambiar de idioma con `tauri dev`** (b50b400): ahora recarga la ventana en lugar de cerrar la app.
 
 ---
 

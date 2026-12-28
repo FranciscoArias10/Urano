@@ -35,3 +35,5 @@ opencode.json
 .mcp.json
 .agents/
 .claude/
+# Local reference material, never published
+/scratch/
