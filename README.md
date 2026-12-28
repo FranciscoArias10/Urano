@@ -6,10 +6,9 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20%7C%20macOS-blue?style=flat-square" alt="Platform" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20(beta)-blue?style=flat-square" alt="Platform" />
   <img src="https://img.shields.io/badge/Engine-Tauri%202.0%20(Rust)-orange?style=flat-square" alt="Tauri 2" />
   <img src="https://img.shields.io/badge/Editor-CodeMirror%206-green?style=flat-square" alt="CodeMirror 6" />
-  <img src="https://img.shields.io/badge/RAM%20Usage-~40--80%20MB-success?style=flat-square" alt="RAM" />
   <img src="https://img.shields.io/badge/License-MIT-yellow?style=flat-square" alt="License" />
 </p>
 
@@ -20,7 +19,7 @@
 Most modern knowledge management tools either force your thoughts into proprietary cloud databases or wrap web technologies in bloated Electron containers that consume hundreds of megabytes of RAM before writing a single word.
 
 **Urano** delivers the gold standard user experience with native desktop efficiency:
-- **Ultra-lightweight:** Consumes only **~40–80 MB of RAM**, keeping your computer fast, cool, and responsive.
+- **Lightweight:** It opened a vault of 2,000 notes in about half a second, using around 130 MB of RAM, on our Windows 10 test computer.
 - **True Local-First:** Your notes belong to you. Every file is stored locally as human-readable standard Markdown (`.md`), Infinite Canvas (`.canvas`), or Structured Databases (`.base`).
 - **Free Multi-Device Sync:** Built-in direct Google Drive synchronization with zero third-party intermediaries, MD5 differential checksums, and non-destructive conflict handling.
 - **Signature Aesthetics:** Polished dark neutral interface (`#1e1e1e`) complemented by Urano's signature vibrant atomic-orange accent (`#e06c1b`).
@@ -92,7 +91,17 @@ Powered by a modular next-generation editor architecture in Urano:
 
 ---
 
-## 🚀 Getting Started
+## ⬇️ Download
+
+Get the Windows installer from [Releases](https://github.com/FranciscoArias10/Urano/releases). Urano is in beta: keep a copy of your notes.
+
+The installer is not signed yet, so Windows may show *"Windows protected your PC"*. Choose **More info → Run anyway**.
+
+Linux and macOS have no installer yet. You can build Urano from source, but this version has only been tested on Windows.
+
+---
+
+## 🚀 Building from Source
 
 ### Prerequisites
 - **Node.js**: v18.0.0 or later
@@ -126,27 +135,15 @@ The optimized native executable will be located in:
 
 ---
 
-## 🔑 Google Drive Sync Setup (Step-by-Step)
+## 🔑 Google Drive Sync
 
-Urano connects securely to your personal Google Drive account using OAuth 2.0 PKCE:
+1. Open **Settings → General** and click **Sign in**.
+2. Choose your Google account in the browser and allow access to Drive.
+3. Your vault is uploaded to the `Urano Vaults` folder of your Drive and stays in sync while Urano is open.
 
-1. Visit the [Google Cloud Console](https://console.cloud.google.com/).
-2. Create a new project (e.g., `Urano Notes`).
-3. Navigate to **APIs & Services** > **Library**, search for **Google Drive API**, and click **Enable**.
-4. Go to **APIs & Services** > **OAuth consent screen**:
-   - User Type: **External**.
-   - App Name: `Urano`.
-   - Under **Scopes**, click **Add or Remove Scopes** and add:
-     ```text
-     https://www.googleapis.com/auth/drive.file
-     ```
-   - Under **Test Users**, add your personal Google account email address.
-5. Go to **APIs & Services** > **Credentials** > **Create Credentials** > **OAuth client ID**:
-   - Application Type: **Desktop app**.
-   - Name: `Urano Desktop`.
-6. Copy the generated **Client ID**.
-7. In **Urano**, click the **Settings** gear icon in the Left Ribbon or top right, paste your **Client ID**, and click **Save and Connect with Google**.
-8. Authenticate once in your browser. All synchronization runs silently and automatically in the background.
+Urano can only see the files it creates. Work and school accounts may show `admin_policy_enforced`: the organization blocks external apps, and only its administrator can allow them. Personal accounts are not affected.
+
+**If you build Urano yourself**, sign-in needs your own Google client: enable the Google Drive API in the [Google Cloud Console](https://console.cloud.google.com/), create an OAuth client of type **Desktop app**, and put its values in a `.env` file in the project root, as in [`src-tauri/.env.example`](src-tauri/.env.example). They are included when compiling.
 
 ---
 
