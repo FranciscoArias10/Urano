@@ -32,8 +32,9 @@ use tiny_http::{Header, Response, Server};
 use url::Url;
 use walkdir::WalkDir;
 
-pub const DEFAULT_CLIENT_ID: &str = "";
-pub const DEFAULT_CLIENT_SECRET: &str = "";
+/// Google OAuth client included when compiling (see `build.rs`).
+pub const DEFAULT_CLIENT_ID: &str = env!("URANO_GOOGLE_CLIENT_ID");
+pub const DEFAULT_CLIENT_SECRET: &str = env!("URANO_GOOGLE_CLIENT_SECRET");
 pub const ROOT_FOLDER_NAME: &str = "Urano Vaults";
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

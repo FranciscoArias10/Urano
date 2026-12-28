@@ -225,16 +225,15 @@ pub(super) async fn ensure_valid_token_impl(app: &AppHandle, force_refresh: bool
         })?
         .clone();
 
-    // If the stored client credentials are empty (older login or a changed .env), fall
-    // back to the environment / project-root .env.
-    if stored.client_id.trim().is_empty() || stored.client_secret.trim().is_empty() {
-        let (client_id, client_secret) = resolve_credentials();
-        if client_id.trim().is_empty() || client_secret.trim().is_empty() {
-            return Err("Credenciales de Google OAuth no configuradas. Por favor configura GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en .env".to_string());
-        }
-        stored.client_id = client_id;
-        stored.client_secret = client_secret;
+    let (client_id, client_secret) = credentials_for_session(
+        (&stored.client_id, &stored.client_secret),
+        resolve_credentials(),
+    );
+    if client_id.trim().is_empty() || client_secret.trim().is_empty() {
+        return Err("Credenciales de Google OAuth no configuradas. Por favor configura GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en .env".to_string());
     }
+    stored.client_id = client_id;
+    stored.client_secret = client_secret;
 
     let client = build_http_client()?;
     let resp = client

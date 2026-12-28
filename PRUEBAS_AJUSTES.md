@@ -205,13 +205,13 @@ Comprobado en la app con una cuenta real de Google:
 - Volver a entrar tras cerrar sesión a mitad de una subida: continúa donde se quedó.
 - Los ajustes de la pestaña Sync: sincronización automática, "Sincronizar ahora", "Ver registro" y "Gestionar".
 
-Para iniciar sesión hacen falta `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` en `.env`. La app instalada todavía no los incluye, así que ahí no se puede iniciar sesión.
+Las credenciales de Google se leen de `.env` y se incluyen en la app al compilar, así que quien la instala no tiene que configurar nada.
 
 ## 2. Falta por probar
 
 Nada pendiente en Ajustes. Queda por resolver:
 
-- Incluir las credenciales de Google al compilar, para que se pueda iniciar sesión en la app instalada.
+- Probar el instalador en otro PC y con una segunda cuenta de Google.
 
 ### Limitación conocida
 

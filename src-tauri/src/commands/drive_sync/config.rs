@@ -59,7 +59,13 @@ pub(super) fn dotenv_candidates() -> Vec<PathBuf> {
 /// Loads `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (and anything else) from every `.env`
 /// found for the current working directory. Variables already present in the environment
 /// are never overridden. No external crate needed.
+///
+/// Only in development: an installed app must not take settings from a `.env` that happens to
+/// be in the folder it is started from.
 pub fn load_dotenv() {
+    if !cfg!(debug_assertions) {
+        return;
+    }
     for path in dotenv_candidates() {
         let Ok(content) = fs::read_to_string(&path) else {
             continue;
@@ -161,10 +167,14 @@ pub(super) fn get_auth_file_path(app: &AppHandle) -> PathBuf {
     get_app_data_dir(app).join("google_auth.json")
 }
 
-/// OAuth client used for "Sign in with Google". Never shown in the UI: `.env`
-/// (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`) overrides the client baked into the
-/// binary. If the process env does not carry them we read `.env` and `../.env` manually.
+/// OAuth client used for "Sign in with Google". Never shown in the UI. Installed apps use the
+/// client included when compiling; in development, or if the build has none, it is read from
+/// the environment or `.env` (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`).
 pub(super) fn resolve_credentials() -> (String, String) {
+    let included = !DEFAULT_CLIENT_ID.is_empty() && !DEFAULT_CLIENT_SECRET.is_empty();
+    if included && !cfg!(debug_assertions) {
+        return (DEFAULT_CLIENT_ID.to_string(), DEFAULT_CLIENT_SECRET.to_string());
+    }
     if let (Some(env_id), Some(env_secret)) = (
         env_or_dotenv("GOOGLE_CLIENT_ID"),
         env_or_dotenv("GOOGLE_CLIENT_SECRET"),
@@ -174,4 +184,38 @@ pub(super) fn resolve_credentials() -> (String, String) {
         }
     }
     (DEFAULT_CLIENT_ID.to_string(), DEFAULT_CLIENT_SECRET.to_string())
+}
+
+/// Client used to renew a session: the one that created it, but with the current secret when
+/// it is still Urano's client. The secret can be replaced in Google Cloud, and sessions
+/// started with the old one must keep working.
+pub(super) fn credentials_for_session(
+    (session_id, session_secret): (&str, &str),
+    (current_id, current_secret): (String, String),
+) -> (String, String) {
+    let has_current = !current_id.trim().is_empty() && !current_secret.trim().is_empty();
+    let has_session = !session_id.trim().is_empty() && !session_secret.trim().is_empty();
+    if has_current && (!has_session || session_id == current_id) {
+        return (current_id, current_secret);
+    }
+    (session_id.to_string(), session_secret.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pair(id: &str, secret: &str) -> (String, String) {
+        (id.to_string(), secret.to_string())
+    }
+
+    #[test]
+    fn sessions_use_the_current_secret_of_their_client() {
+        let current = || pair("urano", "new");
+        assert_eq!(credentials_for_session(("urano", "old"), current()), current());
+        assert_eq!(credentials_for_session(("", ""), current()), current());
+        // Started with another client, or in a build without credentials
+        assert_eq!(credentials_for_session(("other", "x"), current()), pair("other", "x"));
+        assert_eq!(credentials_for_session(("urano", "old"), pair("", "")), pair("urano", "old"));
+    }
 }
