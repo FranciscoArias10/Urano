@@ -182,6 +182,10 @@ A ready-to-use sample vault is provided in `./sample-vault` with interconnected 
 
 ---
 
+## 🔒 Privacy
+
+Urano has no servers or telemetry. See the [Privacy Policy](PRIVACY.md).
+
 ## 📄 License
 
 This project is open-source and available under the [MIT License](LICENSE).
