@@ -185,3 +185,5 @@ A ready-to-use sample vault is provided in `./sample-vault` with interconnected 
 ## 📄 License
 
 This project is open-source and available under the [MIT License](LICENSE).
+
+The bundled fonts Inter, JetBrains Mono and Fira Code are distributed under the [SIL Open Font License 1.1](https://openfontlicense.org).

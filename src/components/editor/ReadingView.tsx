@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import katex from 'katex';
 import {
   Info,
   AlertCircle,
@@ -23,6 +22,7 @@ import { openNoteLink } from '../../editor/liveMarkdown';
 import { useVaultStore } from '../../stores/vaultStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { resolveVaultLinkTarget } from '../../utils/pathUtils';
+import { useMathHtml } from '../../utils/katex';
 import { useT } from '../../stores/localeStore';
 
 /* ------------------------------------------------------------------ */
@@ -524,35 +524,17 @@ const ReadingAudio: React.FC<{ target: string }> = ({ target }) => {
 };
 
 const InlineMath: React.FC<{ tex: string }> = ({ tex }) => {
-  const html = useMemo(() => {
-    try {
-      return katex.renderToString(tex, {
-        throwOnError: false,
-        displayMode: false,
-        output: 'html',
-      });
-    } catch {
-      return null;
-    }
-  }, [tex]);
+  const html = useMathHtml(tex, false);
 
+  if (html === undefined) return <span className="inline-math px-0.5">{tex}</span>;
   if (!html) return <span className="text-red-400 font-mono text-xs">{tex}</span>;
   return <span className="inline-math px-0.5" dangerouslySetInnerHTML={{ __html: html }} />;
 };
 
 const BlockMath: React.FC<{ tex: string }> = ({ tex }) => {
-  const html = useMemo(() => {
-    try {
-      return katex.renderToString(tex, {
-        throwOnError: false,
-        displayMode: true,
-        output: 'html',
-      });
-    } catch {
-      return null;
-    }
-  }, [tex]);
+  const html = useMathHtml(tex, true);
 
+  if (html === undefined) return <div className="math-block my-4 py-2 text-center">{tex}</div>;
   if (!html) return <pre className="text-red-400 font-mono text-xs my-2">{tex}</pre>;
   return (
     <div

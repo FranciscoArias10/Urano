@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useVaultStore } from '../stores/vaultStore';
 import { flushSettingsVaultWrite } from '../stores/settingsStore';
 import { getActiveEditorView } from '../components/editor/Editor';
-import { flushActiveCanvasIfNeeded } from '../components/canvas/CanvasView';
+import { flushActiveCanvasIfNeeded } from '../components/canvas/canvasFlush';
 import { stopRecording } from '../services/audioRecorder';
 import { MAIN_RELAUNCH_EVENT } from '../services/relaunchService';
 

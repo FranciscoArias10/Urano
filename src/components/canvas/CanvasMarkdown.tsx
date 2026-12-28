@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import katex from 'katex';
 import {
   resolveImageBlobUrl,
   parseImageEmbed,
@@ -10,6 +9,7 @@ import {
   parseAlignments,
   parseTableRowCells,
 } from '../../editor/tableExtension';
+import { useMathHtml } from '../../utils/katex';
 
 /**
  * Renderizador de Markdown para los nodos del Canvas.
@@ -299,35 +299,17 @@ const CanvasImage: React.FC<CanvasImageProps> = ({
 };
 
 const InlineMath: React.FC<{ tex: string }> = ({ tex }) => {
-  const html = useMemo(() => {
-    try {
-      return katex.renderToString(tex, {
-        throwOnError: false,
-        displayMode: false,
-        output: 'html',
-      });
-    } catch {
-      return null;
-    }
-  }, [tex]);
+  const html = useMathHtml(tex, false);
 
+  if (html === undefined) return <span className="canvas-md-math">{tex}</span>;
   if (!html) return <span className="canvas-md-math-error">{tex}</span>;
   return <span className="canvas-md-math" dangerouslySetInnerHTML={{ __html: html }} />;
 };
 
 const BlockMath: React.FC<{ tex: string }> = ({ tex }) => {
-  const html = useMemo(() => {
-    try {
-      return katex.renderToString(tex, {
-        throwOnError: false,
-        displayMode: true,
-        output: 'html',
-      });
-    } catch {
-      return null;
-    }
-  }, [tex]);
+  const html = useMathHtml(tex, true);
 
+  if (html === undefined) return <div className="canvas-md-math canvas-md-math-block">{tex}</div>;
   if (!html) return <pre className="canvas-md-math-error">{tex}</pre>;
   return (
     <div

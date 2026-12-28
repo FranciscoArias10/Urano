@@ -24,13 +24,7 @@ import { normalizePath } from '../../utils/pathUtils';
 import { useNoticeStore } from '../common/Notice';
 import { useT } from '../../stores/localeStore';
 
-let activeCanvasFlushHandler: (() => Promise<void>) | null = null;
-
-export async function flushActiveCanvasIfNeeded(): Promise<void> {
-  if (activeCanvasFlushHandler) {
-    await activeCanvasFlushHandler();
-  }
-}
+import { registerCanvasFlush } from './canvasFlush';
 import {
   CanvasNode,
   CanvasEdge,
@@ -503,11 +497,9 @@ export const CanvasView: React.FC<CanvasViewProps> = ({ filePath }) => {
   }, [updateContent]);
 
   useEffect(() => {
-    activeCanvasFlushHandler = flushPendingCanvasSave;
+    const unregister = registerCanvasFlush(flushPendingCanvasSave);
     return () => {
-      if (activeCanvasFlushHandler === flushPendingCanvasSave) {
-        activeCanvasFlushHandler = null;
-      }
+      unregister();
       void flushPendingCanvasSave();
     };
   }, [flushPendingCanvasSave]);

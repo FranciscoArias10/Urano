@@ -1,7 +1,9 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
-import 'katex/dist/katex.min.css';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/jetbrains-mono';
+import '@fontsource-variable/fira-code';
 import './index.css';
 
 // Dev browser mock for Tauri internals when running outside native webview

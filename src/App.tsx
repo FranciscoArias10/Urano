@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
+import React, { Suspense, useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
   useVaultStore,
@@ -11,9 +11,6 @@ import { TabBar, TabItem } from './components/tabs/TabBar';
 import { ViewHeader, ViewMode } from './components/layout/ViewHeader';
 import { Editor, getActiveEditorView } from './components/editor/Editor';
 import { EditorErrorBoundary } from './components/editor/EditorErrorBoundary';
-import { GraphView } from './components/graph/GraphView';
-import { CanvasView } from './components/canvas/CanvasView';
-import { BaseView } from './components/base/BaseView';
 import { ImageView } from './components/image/ImageView';
 import { openExternalUrl } from './editor/liveMarkdown';
 import { isImagePath } from './services/storageAdapter';
@@ -24,21 +21,13 @@ import {
   normalizePath,
 } from './utils/pathUtils';
 import { TemplateModal } from './components/templates/TemplateModal';
-import {
-  NoteComposerModal,
-  NoteComposerModalRequest,
-} from './components/noteComposer/NoteComposerModal';
-import { FileRecoveryModal } from './components/recovery/FileRecoveryModal';
+import type { NoteComposerModalRequest } from './components/noteComposer/NoteComposerModal';
 import { MicrophoneModal } from './components/common/MicrophoneModal';
 import { UpdateLinksModal } from './components/common/UpdateLinksModal';
 import { URANO_REVEAL_FOLDER_EVENT } from './utils/bookmarksUtils';
 import { BacklinksPanel, countNotesLinkingTo } from './components/backlinks/BacklinksPanel';
 import { CommandPalette, CommandItem } from './components/palette/CommandPalette';
 import { StatusBar } from './components/layout/StatusBar';
-import { SyncConfigModal } from './components/sync/SyncConfigModal';
-import { SyncLogsModal } from './components/sync/SyncLogsModal';
-import { SettingsModal } from './components/settings/SettingsModal';
-import { SettingsWindow } from './components/settings/SettingsWindow';
 import {
   getConfigFolder,
   useSettingsStore,
@@ -78,11 +67,23 @@ import { useWebViewerTabs } from './app/useWebViewerTabs';
 import { useWorkspaces } from './app/useWorkspaces';
 import { startRecording, stopRecording, useAudioRecorderStore } from './services/audioRecorder';
 import { RecordingIndicator } from './components/audio/RecordingIndicator';
-import { MarkdownImporterModal } from './components/importer/MarkdownImporterModal';
-import { SlidesPresentation } from './components/slides/SlidesPresentation';
-import { WebViewerView } from './components/webviewer/WebViewerView';
-import { WorkspacesModal } from './components/workspaces/WorkspacesModal';
 import type { WorkspaceTabState } from './app/workspaceTabs';
+import { WhenOpened, lazyView } from './components/common/lazyView';
+
+// Loaded when they are used for the first time, so they do not slow down the start
+const GraphView = lazyView(() => import('./components/graph/GraphView'), 'GraphView');
+const CanvasView = lazyView(() => import('./components/canvas/CanvasView'), 'CanvasView');
+const BaseView = lazyView(() => import('./components/base/BaseView'), 'BaseView');
+const WebViewerView = lazyView(() => import('./components/webviewer/WebViewerView'), 'WebViewerView');
+const FileRecoveryModal = lazyView(() => import('./components/recovery/FileRecoveryModal'), 'FileRecoveryModal');
+const MarkdownImporterModal = lazyView(() => import('./components/importer/MarkdownImporterModal'), 'MarkdownImporterModal');
+const SlidesPresentation = lazyView(() => import('./components/slides/SlidesPresentation'), 'SlidesPresentation');
+const WorkspacesModal = lazyView(() => import('./components/workspaces/WorkspacesModal'), 'WorkspacesModal');
+const SyncConfigModal = lazyView(() => import('./components/sync/SyncConfigModal'), 'SyncConfigModal');
+const SyncLogsModal = lazyView(() => import('./components/sync/SyncLogsModal'), 'SyncLogsModal');
+const SettingsModal = lazyView(() => import('./components/settings/SettingsModal'), 'SettingsModal');
+const SettingsWindow = lazyView(() => import('./components/settings/SettingsWindow'), 'SettingsWindow');
+const NoteComposerModal = lazyView(() => import('./components/noteComposer/NoteComposerModal'), 'NoteComposerModal');
 
 const isSettingsWindow =
   typeof window !== 'undefined' &&
@@ -195,6 +196,8 @@ const MainApp: React.FC = () => {
   // UI Panels Toggles
   const [showBacklinks, setShowBacklinks] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
+  const isSettingsOpen = useSettingsStore((s) => s.isOpen);
+  const isSyncConfigOpen = useSyncStore((s) => s.showConfigModal);
 
   // Command Palette & Quick Switcher
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -950,71 +953,73 @@ const MainApp: React.FC = () => {
 
           {/* Tab Content Canvas */}
           <div className="workspace-main-content flex-1 overflow-hidden relative">
-            {activeTabId === 'workspace-graph-view' || activeTab?.type === 'graph' ? (
-              <GraphView onSelectNote={handleOpenFile} />
-            ) : activeTab?.type === 'webviewer' ? (
-              <WebViewerView
-                key={activeTab.id}
-                tabId={activeTab.id}
-                url={activeTab.url || ''}
-                enabled={Boolean(corePlugins.webviewer)}
-                onUrlChange={handleWebTabUrlChange}
-              />
-            ) : (activeFile ? activeFile.toLowerCase().endsWith('.canvas') : activeTab?.type === 'canvas') ? (
-              // The open file decides the view; the tab type is only a fallback, because
-              // right after activeFile changes the active tab can still be the previous one.
-              <CanvasView filePath={activeFile || activeTab?.filePath || ''} />
-            ) : (activeFile ? activeFile.toLowerCase().endsWith('.base') : activeTab?.type === 'base') ? (
-              <BaseView filePath={activeFile || activeTab?.filePath || ''} />
-            ) : (activeFile ? isImagePath(activeFile) : activeTab?.type === 'image') ? (
-              <ImageView filePath={activeFile || activeTab?.filePath || ''} />
-            ) : activeFile ? (
-              <EditorErrorBoundary
-                fileKey={activeFile}
-                noteName={activeFileName || t('common.untitled')}
-                onOpenReadingMode={() => handleChangeViewMode('reading')}
-              >
-                <Editor
-                  onWikilinkClick={handleWikilinkClick}
-                  onOpenInNewTab={handleOpenInNewTab}
-                  onOpenToRight={handleOpenInNewTab}
-                  viewMode={viewMode}
+            <Suspense fallback={null}>
+              {activeTabId === 'workspace-graph-view' || activeTab?.type === 'graph' ? (
+                <GraphView onSelectNote={handleOpenFile} />
+              ) : activeTab?.type === 'webviewer' ? (
+                <WebViewerView
+                  key={activeTab.id}
+                  tabId={activeTab.id}
+                  url={activeTab.url || ''}
+                  enabled={Boolean(corePlugins.webviewer)}
+                  onUrlChange={handleWebTabUrlChange}
                 />
-              </EditorErrorBoundary>
-            ) : isLoading ? (
-              <div className="flex-1 h-full flex flex-col items-center justify-center p-8 text-center bg-urano-bg select-none">
-                <div className="progress-bar" style={{ maxWidth: '400px' }}>
-                  <div className="progress-bar-message">
-                    {loadingMessage || t('startUp.loadingVault') || t('common.loading')}
-                  </div>
-                  <div className="progress-bar-indicator">
-                    <div className="progress-bar-line" />
-                    <div className="progress-bar-subline mod-increase" />
-                    <div className="progress-bar-subline mod-decrease" />
+              ) : (activeFile ? activeFile.toLowerCase().endsWith('.canvas') : activeTab?.type === 'canvas') ? (
+                // The open file decides the view; the tab type is only a fallback, because
+                // right after activeFile changes the active tab can still be the previous one.
+                <CanvasView filePath={activeFile || activeTab?.filePath || ''} />
+              ) : (activeFile ? activeFile.toLowerCase().endsWith('.base') : activeTab?.type === 'base') ? (
+                <BaseView filePath={activeFile || activeTab?.filePath || ''} />
+              ) : (activeFile ? isImagePath(activeFile) : activeTab?.type === 'image') ? (
+                <ImageView filePath={activeFile || activeTab?.filePath || ''} />
+              ) : activeFile ? (
+                <EditorErrorBoundary
+                  fileKey={activeFile}
+                  noteName={activeFileName || t('common.untitled')}
+                  onOpenReadingMode={() => handleChangeViewMode('reading')}
+                >
+                  <Editor
+                    onWikilinkClick={handleWikilinkClick}
+                    onOpenInNewTab={handleOpenInNewTab}
+                    onOpenToRight={handleOpenInNewTab}
+                    viewMode={viewMode}
+                  />
+                </EditorErrorBoundary>
+              ) : isLoading ? (
+                <div className="flex-1 h-full flex flex-col items-center justify-center p-8 text-center bg-urano-bg select-none">
+                  <div className="progress-bar" style={{ maxWidth: '400px' }}>
+                    <div className="progress-bar-message">
+                      {loadingMessage || t('startUp.loadingVault') || t('common.loading')}
+                    </div>
+                    <div className="progress-bar-indicator">
+                      <div className="progress-bar-line" />
+                      <div className="progress-bar-subline mod-increase" />
+                      <div className="progress-bar-subline mod-decrease" />
+                    </div>
                   </div>
                 </div>
-              </div>
-            ) : (
-              <EmptyTabState
-                corePlugins={corePlugins}
-                onNewNote={() => {
-                  reuseActiveTabRef.current = true;
-                  handleCreateUntitledNote();
-                }}
-                onNewBase={() => {
-                  reuseActiveTabRef.current = true;
-                  handleCreateBase();
-                }}
-                onNewCanvas={() => {
-                  reuseActiveTabRef.current = true;
-                  handleCreateCanvas();
-                }}
-                onGoToFile={() => {
-                  setPaletteMode('files');
-                  setPaletteOpen(true);
-                }}
-              />
-            )}
+              ) : (
+                <EmptyTabState
+                  corePlugins={corePlugins}
+                  onNewNote={() => {
+                    reuseActiveTabRef.current = true;
+                    handleCreateUntitledNote();
+                  }}
+                  onNewBase={() => {
+                    reuseActiveTabRef.current = true;
+                    handleCreateBase();
+                  }}
+                  onNewCanvas={() => {
+                    reuseActiveTabRef.current = true;
+                    handleCreateCanvas();
+                  }}
+                  onGoToFile={() => {
+                    setPaletteMode('files');
+                    setPaletteOpen(true);
+                  }}
+                />
+              )}
+            </Suspense>
           </div>
         </main>
 
@@ -1071,62 +1076,71 @@ const MainApp: React.FC = () => {
       />
 
       {/* Note Composer Modal (extract selection/heading & merge notes) */}
-      <NoteComposerModal
-        request={noteComposerRequest}
-        onClose={() => setNoteComposerRequest(null)}
-      />
+      <WhenOpened isOpen={Boolean(noteComposerRequest)}>
+        <NoteComposerModal
+          request={noteComposerRequest}
+          onClose={() => setNoteComposerRequest(null)}
+        />
+      </WhenOpened>
 
       {/* File Recovery Snapshots Modal */}
-      <FileRecoveryModal
-        isOpen={showFileRecoveryModal}
-        onClose={() => setShowFileRecoveryModal(false)}
-      />
+      <WhenOpened isOpen={showFileRecoveryModal}>
+        <FileRecoveryModal
+          isOpen={showFileRecoveryModal}
+          onClose={() => setShowFileRecoveryModal(false)}
+        />
+      </WhenOpened>
 
       {/* Core plugins: workspaces, Markdown importer, slides and audio recorder */}
-      {workspaces.isOpen && corePlugins.workspaces && (
-        <WorkspacesModal
-          data={workspaces.data}
-          onClose={() => workspaces.setIsOpen(false)}
-          onSave={(name) => void workspaces.save(name)}
-          onLoad={(name) => void workspaces.load(name)}
-          onDelete={(name) => void workspaces.remove(name)}
-        />
-      )}
-      {showImporter && corePlugins['markdown-importer'] && (
-        <MarkdownImporterModal onClose={() => setShowImporter(false)} />
-      )}
-      {slides && corePlugins.slides && (
-        <SlidesPresentation
-          content={slides.content}
-          title={slides.title}
-          onClose={closeSlides}
-          onWikilinkClick={(target) => {
-            closeSlides();
-            void handleWikilinkClick(target);
-          }}
-        />
-      )}
+      <Suspense fallback={null}>
+        {workspaces.isOpen && corePlugins.workspaces && (
+          <WorkspacesModal
+            data={workspaces.data}
+            onClose={() => workspaces.setIsOpen(false)}
+            onSave={(name) => void workspaces.save(name)}
+            onLoad={(name) => void workspaces.load(name)}
+            onDelete={(name) => void workspaces.remove(name)}
+          />
+        )}
+        {showImporter && corePlugins['markdown-importer'] && (
+          <MarkdownImporterModal onClose={() => setShowImporter(false)} />
+        )}
+        {slides && corePlugins.slides && (
+          <SlidesPresentation
+            content={slides.content}
+            title={slides.title}
+            onClose={closeSlides}
+            onWikilinkClick={(target) => {
+              closeSlides();
+              void handleWikilinkClick(target);
+            }}
+          />
+        )}
+      </Suspense>
       <RecordingIndicator />
 
       {/* Settings modal (Urano .modal.mod-settings) — Ctrl+, / ⚙ */}
-      <SettingsModal
-        commands={paletteCommands}
-        onOpenHelp={() => {
-          handleHelpClick();
-          openExternalUrl('https://github.com/FranciscoArias10/Urano#readme');
-        }}
-        onOpenSyncLogs={() => setShowLogs(true)}
-        onOpenLocalesFolder={handleOpenLocalesFolder}
-      />
+      <WhenOpened isOpen={isSettingsOpen}>
+        <SettingsModal
+          commands={paletteCommands}
+          onOpenHelp={() => {
+            handleHelpClick();
+            openExternalUrl('https://github.com/FranciscoArias10/Urano#readme');
+          }}
+          onOpenSyncLogs={() => setShowLogs(true)}
+          onOpenLocalesFolder={handleOpenLocalesFolder}
+        />
+      </WhenOpened>
 
       {/* Google Drive Sync Configuration Modal */}
-      <SyncConfigModal />
+      <WhenOpened isOpen={isSyncConfigOpen}>
+        <SyncConfigModal />
+      </WhenOpened>
 
       {/* Sync Logs & Telemetry Modal */}
-      <SyncLogsModal
-        isOpen={showLogs}
-        onClose={() => setShowLogs(false)}
-      />
+      <WhenOpened isOpen={showLogs}>
+        <SyncLogsModal isOpen={showLogs} onClose={() => setShowLogs(false)} />
+      </WhenOpened>
 
       {/* Floating popover for Vault Switcher (theme-aware) */}
       {vaultSwitcherAnchor && (
@@ -1187,7 +1201,11 @@ const MainApp: React.FC = () => {
 
 export const App: React.FC = () => {
   if (isSettingsWindow) {
-    return <SettingsWindow />;
+    return (
+      <Suspense fallback={null}>
+        <SettingsWindow />
+      </Suspense>
+    );
   }
   return <MainApp />;
 };

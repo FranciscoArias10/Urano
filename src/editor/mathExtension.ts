@@ -5,8 +5,8 @@ import {
   WidgetType,
 } from '@codemirror/view';
 import { StateField, RangeSetBuilder, EditorState } from '@codemirror/state';
-import katex from 'katex';
 import { t } from '../locales/i18n';
+import { renderMath } from '../utils/katex';
 import { getAllCodeRanges, isRangeOverlapping } from './codeRangeUtils';
 
 /**
@@ -93,15 +93,11 @@ class MathBlockWidget extends WidgetType {
     const mathEl = document.createElement('div');
     mathEl.className = 'cm-katex-math-render overflow-x-auto w-full text-center py-1';
     mathEl.style.cssText = 'color: var(--text-normal); font-size: 1.25em;';
-    try {
-      katex.render(this.math.trim(), mathEl, {
-        displayMode: true,
-        throwOnError: false,
-      });
-    } catch {
-      mathEl.textContent = this.math;
-      mathEl.className += ' text-red-400 font-mono text-xs';
-    }
+    renderMath(mathEl, this.math, {
+      displayMode: true,
+      errorClass: 'text-red-400 font-mono text-xs',
+      onLateRender: () => view.requestMeasure(),
+    });
     box.appendChild(mathEl);
 
     // In Estado 2 (collapsed), clicking anywhere on the box expands source code
@@ -146,15 +142,11 @@ class MathInlineWidget extends WidgetType {
     dom.className = 'cm-katex-inline-widget select-none cursor-pointer';
     dom.title = t('math.clickToEdit');
 
-    try {
-      katex.render(this.math.trim(), dom, {
-        displayMode: false,
-        throwOnError: false,
-      });
-    } catch {
-      dom.textContent = this.math;
-      dom.className += ' cm-katex-error';
-    }
+    renderMath(dom, this.math, {
+      displayMode: false,
+      errorClass: 'cm-katex-error',
+      onLateRender: () => view.requestMeasure(),
+    });
 
     dom.addEventListener('click', (e) => {
       e.preventDefault();

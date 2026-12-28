@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { Minus, Square, Copy, X } from 'lucide-react';
 import { useT } from '../../stores/localeStore';
 import { useVaultStore } from '../../stores/vaultStore';
-import { flushActiveCanvasIfNeeded } from '../canvas/CanvasView';
+import { flushActiveCanvasIfNeeded } from '../canvas/canvasFlush';
 
 /**
  * Native window controls backed by the Tauri window API.
