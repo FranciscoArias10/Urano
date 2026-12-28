@@ -200,15 +200,17 @@ Comprobado en la app con una cuenta real de Google:
 - Cerrar sesión desde la ventana de Ajustes: las dos ventanas pasan a "Sin conectar" y no queda ninguna credencial.
 - Subir, descargar una bóveda, recibir cambios y borrados de otro dispositivo (simulado con una segunda carpeta) y la subida automática al escribir.
 - Conflictos: se conservan las dos versiones.
+- Subir 30 notas nuevas en seis tandas, sincronizando dos veces seguidas: ninguna acaba en `.urano/trash`.
+- Volver a entrar tras cerrar sesión a mitad de una subida: continúa donde se quedó.
+- Los ajustes de la pestaña Sync: sincronización automática, "Sincronizar ahora", "Ver registro" y "Gestionar".
 
 Para iniciar sesión hacen falta `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` en `.env`. La app instalada todavía no los incluye, así que ahí no se puede iniciar sesión.
 
 ## 2. Falta por probar
 
-### Complementos principales
+Nada pendiente en Ajustes. Queda por resolver:
 
-- Sincronización: repetir con una cuenta real la subida de muchas notas y comprobar que ninguna recién subida acaba en `.urano/trash` (el arreglo ya tiene tests).
-- Los ajustes de la pestaña Sincronización.
+- Incluir las credenciales de Google al compilar, para que se pueda iniciar sesión en la app instalada.
 
 ### Limitación conocida
 
