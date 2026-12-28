@@ -11,6 +11,7 @@ import {
   parseLinkTargetParts,
 } from '../../utils/pathUtils';
 import { useDebouncedValue, useStableNotesContent } from './useStableNotes';
+import { readNotes } from '../../services/vaultNotes';
 
 export interface IncomingBacklinkItem {
   path: string;
@@ -26,12 +27,12 @@ export interface OutgoingLinkItem {
 export function computeIncomingBacklinks(params: {
   activeFile: string | null;
   activeFileName: string | null;
-  notesContentMap: Record<string, string>;
+  notesIndex: Record<string, string>;
   fileTree: FileItem[];
   activeVault: string | null;
   fallbackSnippet?: string;
 }): IncomingBacklinkItem[] {
-  const { activeFile, activeFileName, notesContentMap, fileTree, activeVault, fallbackSnippet } = params;
+  const { activeFile, activeFileName, notesIndex, fileTree, activeVault, fallbackSnippet } = params;
   const activeBaseName = activeFileName ? activeFileName.replace(/\.(md|markdown)$/i, '') : '';
   if (!activeFile || !activeBaseName) return [];
 
@@ -58,7 +59,7 @@ export function computeIncomingBacklinks(params: {
     return !normRel.includes('/') && normRel === targetLower;
   };
 
-  for (const [path, content] of Object.entries(notesContentMap)) {
+  for (const [path, content] of Object.entries(notesIndex)) {
     if (isSamePath(path, activeFile)) continue;
 
     const lines = content.split('\n');
@@ -108,13 +109,33 @@ export function computeIncomingBacklinks(params: {
   return results;
 }
 
+/** Number of notes with a `[[link]]` to a note called `noteName`, without counting itself. */
+export function countNotesLinkingTo(
+  notesIndex: Record<string, string>,
+  activeFile: string,
+  noteName: string
+): number {
+  const target = noteName.toLowerCase();
+  let count = 0;
+  for (const [path, outline] of Object.entries(notesIndex)) {
+    if (isSamePath(path, activeFile)) continue;
+    for (const m of outline.matchAll(/\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]/g)) {
+      if (m[1].trim().toLowerCase() === target) {
+        count++;
+        break;
+      }
+    }
+  }
+  return count;
+}
+
 export function computeOutgoingLinks(params: {
   fileContent: string;
-  notesContentMap: Record<string, string>;
+  notesIndex: Record<string, string>;
   fileTree: FileItem[];
   activeVault: string | null;
 }): OutgoingLinkItem[] {
-  const { fileContent, notesContentMap, fileTree, activeVault } = params;
+  const { fileContent, notesIndex, fileTree, activeVault } = params;
   if (!fileContent) return [];
 
   const linksMap = new Map<string, OutgoingLinkItem>();
@@ -135,7 +156,7 @@ export function computeOutgoingLinks(params: {
         .replace(/^\.\//, '')
         .replace(/\.(md|markdown)$/i, '')
         .toLowerCase();
-      for (const candidatePath of Object.keys(notesContentMap)) {
+      for (const candidatePath of Object.keys(notesIndex)) {
         const rel = getRelativeVaultPath(candidatePath, activeVault || '').toLowerCase();
         if (
           rel === cleanTarget ||
@@ -157,7 +178,7 @@ interface BacklinksPanelProps {
   activeFile: string | null;
   activeFileName: string | null;
   fileContent: string;
-  notesContentMap: Record<string, string>;
+  notesIndex: Record<string, string>;
   fileTree?: FileItem[];
   activeVault?: string | null;
   /** Abre/crea una nota a partir de un nombre de wikilink (puede no existir aún). */
@@ -171,7 +192,7 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
   activeFile,
   activeFileName,
   fileContent,
-  notesContentMap: rawNotesContentMap,
+  notesIndex: rawNotesIndex,
   fileTree: propFileTree,
   activeVault: propActiveVault,
   onOpenNote,
@@ -198,7 +219,7 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
   const selectFile = useVaultStore((s) => s.selectFile);
 
   // Escribir en la nota activa no debe re-escanear toda la bóveda ni recalcular enlaces por tecla
-  const notesContentMap = useStableNotesContent(rawNotesContentMap, activeFile);
+  const notesIndex = useStableNotesContent(rawNotesIndex, activeFile);
   const debouncedFileContent = useDebouncedValue(fileContent, 250);
 
   // Las rutas reales de archivo no deben pasar por el parser de enlaces (`#`, `%`, `|` en nombres)
@@ -215,28 +236,54 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
 
   const fallbackSnippet = activeBaseName ? t('backlinks.linkTo', { name: activeBaseName }) : '';
 
-  const incomingLinks = useMemo(
+  // The index tells which notes link here; the line shown under each one is read from disk
+  const linkingNotes = useMemo(
     () =>
       computeIncomingBacklinks({
         activeFile,
         activeFileName,
-        notesContentMap,
+        notesIndex,
         fileTree,
         activeVault,
         fallbackSnippet,
       }),
-    [activeFile, activeFileName, notesContentMap, fileTree, activeVault, fallbackSnippet]
+    [activeFile, activeFileName, notesIndex, fileTree, activeVault, fallbackSnippet]
   );
+
+  const [snippets, setSnippets] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let cancelled = false;
+    readNotes(linkingNotes.map((n) => n.path))
+      .then((notes) => {
+        if (cancelled) return;
+        const found = computeIncomingBacklinks({
+          activeFile,
+          activeFileName,
+          notesIndex: notes,
+          fileTree,
+          activeVault,
+        });
+        setSnippets(Object.fromEntries(found.map((n) => [n.path, n.snippet])));
+      })
+      .catch((err) => console.warn('No se pudieron leer los enlaces entrantes:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [linkingNotes, activeFile, activeFileName, fileTree, activeVault]);
+  const incomingLinks = linkingNotes.map((n) => ({
+    ...n,
+    snippet: snippets[n.path] ?? fallbackSnippet,
+  }));
 
   const outgoingLinks = useMemo(
     () =>
       computeOutgoingLinks({
         fileContent: debouncedFileContent,
-        notesContentMap,
+        notesIndex,
         fileTree,
         activeVault,
       }),
-    [debouncedFileContent, notesContentMap, fileTree, activeVault]
+    [debouncedFileContent, notesIndex, fileTree, activeVault]
   );
 
   // Empty states embed a styled <code> element: split the sentence around the placeholder

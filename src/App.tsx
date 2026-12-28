@@ -32,7 +32,7 @@ import { FileRecoveryModal } from './components/recovery/FileRecoveryModal';
 import { MicrophoneModal } from './components/common/MicrophoneModal';
 import { UpdateLinksModal } from './components/common/UpdateLinksModal';
 import { URANO_REVEAL_FOLDER_EVENT } from './utils/bookmarksUtils';
-import { BacklinksPanel } from './components/backlinks/BacklinksPanel';
+import { BacklinksPanel, countNotesLinkingTo } from './components/backlinks/BacklinksPanel';
 import { CommandPalette, CommandItem } from './components/palette/CommandPalette';
 import { StatusBar } from './components/layout/StatusBar';
 import { SyncConfigModal } from './components/sync/SyncConfigModal';
@@ -210,7 +210,7 @@ const MainApp: React.FC = () => {
     fileTree,
     files: vaultFiles,
     isDirty,
-    notesContentMap,
+    notesIndex,
     setVault,
     refreshTree,
     selectFile,
@@ -602,22 +602,9 @@ const MainApp: React.FC = () => {
     if (!activeFile) return 0;
     const targetName = activeFileName || (activeTab?.title ? `${activeTab.title}.md` : '');
     if (!targetName) return 0;
-    const base = targetName.replace(/\.(md|canvas|base)$/i, '').toLowerCase();
-    let count = 0;
-
-    for (const [path, content] of Object.entries(notesContentMap)) {
-      if (isSamePath(path, activeFile)) continue;
-      const regex = /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]/g;
-      let m;
-      while ((m = regex.exec(content)) !== null) {
-        if (m[1].trim().toLowerCase() === base) {
-          count++;
-          break;
-        }
-      }
-    }
-    return count;
-  }, [activeFile, activeFileName, activeTab, notesContentMap]);
+    const name = targetName.replace(/\.(md|canvas|base)$/i, '');
+    return countNotesLinkingTo(notesIndex, activeFile, name);
+  }, [activeFile, activeFileName, activeTab, notesIndex]);
 
   // Note / file commands: create notes, view header actions on the active file, app commands
   const {
@@ -1039,7 +1026,7 @@ const MainApp: React.FC = () => {
             activeFile={activeFile}
             activeFileName={activeFileName}
             fileContent={fileContent}
-            notesContentMap={notesContentMap}
+            notesIndex={notesIndex}
             onOpenNote={(pathOrName) => openOrCreateWikilink(pathOrName)}
             onOpenPath={handleOpenFile}
             onClose={() => setShowBacklinks(false)}

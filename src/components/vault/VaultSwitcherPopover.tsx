@@ -122,7 +122,7 @@ export const VaultSwitcherPopover: React.FC<VaultSwitcherPopoverProps> = ({
             activeFileName: null,
             fileContent: '',
             isDirty: false,
-            notesContentMap: {},
+            notesIndex: {},
             pendingRenamePrompt: null,
             embeddedBacklinksOverrides: {},
           });

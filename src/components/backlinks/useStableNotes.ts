@@ -21,20 +21,20 @@ function sameExceptActive(
  * volver a escanear toda la bóveda en cada pulsación de tecla.
  */
 export function useStableNotesContent(
-  notesContentMap: Record<string, string>,
+  notesIndex: Record<string, string>,
   activeFile: string | null
 ): Record<string, string> {
   const ref = useRef<{
     map: Record<string, string>;
     activeFile: string | null;
-  }>({ map: notesContentMap, activeFile });
+  }>({ map: notesIndex, activeFile });
 
   const current = ref.current;
   if (
-    current.map !== notesContentMap &&
-    (current.activeFile !== activeFile || !sameExceptActive(current.map, notesContentMap, activeFile))
+    current.map !== notesIndex &&
+    (current.activeFile !== activeFile || !sameExceptActive(current.map, notesIndex, activeFile))
   ) {
-    ref.current = { map: notesContentMap, activeFile };
+    ref.current = { map: notesIndex, activeFile };
   }
   return ref.current.map;
 }

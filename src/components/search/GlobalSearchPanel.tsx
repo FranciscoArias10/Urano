@@ -4,12 +4,35 @@ import { useVaultStore } from '../../stores/vaultStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useT } from '../../stores/localeStore';
 import { useNoticeStore } from '../common/Notice';
+import { readNotes, searchNotes } from '../../services/vaultNotes';
+import { findTags, tagMatches } from '../../utils/tagUtils';
 import {
   buildGlobalSearchResults,
   FileSearchResult,
+  parseTagQuery,
   requestEditorJump,
   SearchMatchSnippet,
 } from './searchEngine';
+
+const SEARCH_DELAY_MS = 150;
+/** Matches added to the list each time its end is reached. */
+const MATCHES_PER_PAGE = 200;
+const NO_RESULTS: FileSearchResult[] = [];
+const NO_FILTERS: string[] = [];
+
+/** Reads the notes that can match `query`: tags come from the index, text from disk. */
+function findNotesForQuery(
+  query: string,
+  vaultPath: string,
+  notesIndex: Record<string, string>
+): Promise<Record<string, string>> {
+  const tagQuery = parseTagQuery(query);
+  if (!tagQuery) return searchNotes(vaultPath, [query]);
+  const paths = Object.keys(notesIndex).filter((path) =>
+    findTags(notesIndex[path]).some(({ tag }) => tagMatches(tag, tagQuery))
+  );
+  return readNotes(paths);
+}
 
 interface GlobalSearchPanelProps {
   onOpenFile?: (filePath: string) => void;
@@ -18,7 +41,7 @@ interface GlobalSearchPanelProps {
 export const GlobalSearchPanel: React.FC<GlobalSearchPanelProps> = ({ onOpenFile }) => {
   const t = useT();
   const {
-    notesContentMap,
+    notesRevision,
     activeVault,
     activeFile,
     fileContent,
@@ -27,10 +50,10 @@ export const GlobalSearchPanel: React.FC<GlobalSearchPanelProps> = ({ onOpenFile
     toggleBookmark,
   } = useVaultStore();
   const { showNotice } = useNoticeStore();
-  const userIgnoreFilters = useSettingsStore((s) => s.settings.userIgnoreFilters) || [];
+  const userIgnoreFilters = useSettingsStore((s) => s.settings.userIgnoreFilters) || NO_FILTERS;
   const bookmarksEnabled = useSettingsStore((s) => s.settings.corePlugins.bookmarks);
   const [query, setQuery] = useState(() => (window as any).__uranoInitialSearchQuery || '');
-  const trimmedQuery = query.trim();
+  const trimmedQuery: string = query.trim();
   const isCurrentSearchBookmarked = Boolean(
     trimmedQuery && isBookmarked(`search:${trimmedQuery}`, 'search')
   );
@@ -51,16 +74,59 @@ export const GlobalSearchPanel: React.FC<GlobalSearchPanelProps> = ({ onOpenFile
     return () => window.removeEventListener('urano-search', handleSearchEvent);
   }, []);
 
-  const searchResults: FileSearchResult[] = useMemo(
-    () =>
-      buildGlobalSearchResults(query, notesContentMap, {
-        activeVault,
-        activeFile,
-        activeFileContent: fileContent,
-        ignoreFilters: userIgnoreFilters,
-      }),
-    [query, notesContentMap, activeVault, activeFile, fileContent, userIgnoreFilters]
-  );
+  const [found, setFound] = useState<{ query: string; results: FileSearchResult[] } | null>(null);
+  useEffect(() => {
+    if (!trimmedQuery || !activeVault) {
+      setFound(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      findNotesForQuery(trimmedQuery, activeVault, useVaultStore.getState().notesIndex)
+        .then((notes) => {
+          if (cancelled) return;
+          const results = buildGlobalSearchResults(trimmedQuery, notes, {
+            activeVault,
+            activeFile,
+            activeFileContent: fileContent,
+            ignoreFilters: userIgnoreFilters,
+          });
+          setFound({ query: trimmedQuery, results });
+        })
+        .catch((err) => console.warn('No se pudo buscar en la bóveda:', err));
+    }, SEARCH_DELAY_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [trimmedQuery, notesRevision, activeVault, activeFile, fileContent, userIgnoreFilters]);
+  // The previous results stay on screen until the new ones are ready
+  const searchResults = found?.results ?? NO_RESULTS;
+
+  // A common word can have 100,000 matches: only the ones scrolled to are drawn
+  const [shownMatches, setShownMatches] = useState(MATCHES_PER_PAGE);
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setShownMatches(MATCHES_PER_PAGE);
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [found?.query]);
+  const visibleResults = useMemo(() => {
+    const visible: { result: FileSearchResult; matches: SearchMatchSnippet[] }[] = [];
+    let left = shownMatches;
+    for (const result of searchResults) {
+      if (left <= 0) break;
+      // A collapsed file only takes one row
+      const matches = collapsedFiles[result.filePath] ? [] : result.matches.slice(0, left);
+      visible.push({ result, matches });
+      left -= Math.max(1, matches.length);
+    }
+    return visible;
+  }, [searchResults, shownMatches, collapsedFiles]);
+  const showMoreNearEnd = (e: React.UIEvent<HTMLDivElement>) => {
+    const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
+    if (scrollHeight - scrollTop - clientHeight > 600 || shownMatches >= totalMatches) return;
+    setShownMatches((n) => n + MATCHES_PER_PAGE);
+  };
 
   const toggleCollapse = (filePath: string) => {
     setCollapsedFiles((prev) => ({
@@ -157,7 +223,7 @@ export const GlobalSearchPanel: React.FC<GlobalSearchPanelProps> = ({ onOpenFile
           )}
         </div>
 
-        {query.trim() && (
+        {trimmedQuery && found && (
           <div className="mt-2 text-[11px] text-urano-muted flex items-center justify-between">
             <span>
               {t('search.summary', {
@@ -174,17 +240,21 @@ export const GlobalSearchPanel: React.FC<GlobalSearchPanelProps> = ({ onOpenFile
       </div>
 
       {/* Results List */}
-      <div className="flex-1 overflow-y-auto p-2 space-y-1">
+      <div
+        ref={listRef}
+        onScroll={showMoreNearEnd}
+        className="flex-1 overflow-y-auto p-2 space-y-1"
+      >
         {!query.trim() ? (
           <div className="p-4 text-center text-xs text-urano-faint">
             {t('search.emptyHint')}
           </div>
-        ) : searchResults.length === 0 ? (
+        ) : !found ? null : searchResults.length === 0 ? (
           <div className="p-4 text-center text-xs text-urano-faint">
-            {t('search.noMatches', { query })}
+            {t('search.noMatches', { query: found.query })}
           </div>
         ) : (
-          searchResults.map((res) => {
+          visibleResults.map(({ result: res, matches }) => {
             const isCollapsed = Boolean(collapsedFiles[res.filePath]);
 
             return (
@@ -221,7 +291,7 @@ export const GlobalSearchPanel: React.FC<GlobalSearchPanelProps> = ({ onOpenFile
                 {/* Snippets */}
                 {!isCollapsed && (
                   <div className="divide-y divide-white/5 border-t border-urano-border">
-                    {res.matches.map((m, idx) => (
+                    {matches.map((m, idx) => (
                       <div
                         key={`${m.lineNum}-${m.colStart}-${idx}`}
                         data-page-preview-context="search"

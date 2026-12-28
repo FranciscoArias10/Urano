@@ -65,12 +65,12 @@ export function useReloadFilesRewrittenElsewhere(): void {
         invoke<string>('read_file', { filePath })
           .then((content) => {
             useVaultStore.setState((s) => {
-              const notesContentMap = { ...s.notesContentMap };
-              const key = Object.keys(notesContentMap).find((k) => isSamePath(k, filePath)) ?? filePath;
-              notesContentMap[key] = content;
+              const notesIndex = { ...s.notesIndex };
+              const key = Object.keys(notesIndex).find((k) => isSamePath(k, filePath)) ?? filePath;
+              notesIndex[key] = content;
               return isSamePath(s.activeFile, filePath)
-                ? { notesContentMap, fileContent: content, isDirty: false }
-                : { notesContentMap };
+                ? { notesIndex, notesRevision: s.notesRevision + 1, fileContent: content, isDirty: false }
+                : { notesIndex, notesRevision: s.notesRevision + 1 };
             });
           })
           .catch((err) => console.error('Error al recargar un archivo cambiado en otra ventana:', err));

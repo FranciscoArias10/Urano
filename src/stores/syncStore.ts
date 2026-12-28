@@ -482,7 +482,7 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
           isSamePath(vaultAfter.activeVault, vaultPath)
         ) {
           await vaultAfter.refreshTree();
-          await useVaultStore.getState().loadAllNotesContent();
+          await useVaultStore.getState().loadNotesIndex();
 
           const latestVault = useVaultStore.getState();
           const openFile = latestVault.activeFile;
@@ -499,7 +499,7 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
                 useVaultStore.setState({
                   fileContent: diskContent,
                   isDirty: false,
-                  notesContentMap: { ...current.notesContentMap, [openFile]: diskContent },
+                  notesIndex: { ...current.notesIndex, [openFile]: diskContent },
                 });
                 useSettingsStore.getState().recordSnapshot(openFile, diskContent);
               }

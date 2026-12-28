@@ -33,6 +33,12 @@ interface BaseViewProps {
   filePath: string;
 }
 
+/** Inline #tags of a note (ignoring markdown headings). */
+export function extractInlineTags(content: string): string[] {
+  const found = content.match(/(?:^|\s)#([a-zA-Z0-9_\-/]+)/g) || [];
+  return Array.from(new Set(found.map((t) => t.trim().replace(/^#/, ''))));
+}
+
 interface NoteRow {
   path: string;
   name: string;
@@ -43,7 +49,7 @@ interface NoteRow {
 }
 
 export const BaseView: React.FC<BaseViewProps> = ({ filePath }) => {
-  const { fileTree, notesContentMap, selectFile, createUntitledNote } = useVaultStore();
+  const { fileTree, notesIndex, selectFile, createUntitledNote } = useVaultStore();
   const t = useT();
   const [config, setConfig] = useState<BaseConfig>(() => defaultBaseConfig());
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -121,12 +127,8 @@ export const BaseView: React.FC<BaseViewProps> = ({ filePath }) => {
         if (item.isDir) {
           traverse(item.children || [], `${folderPath}/${item.name}`);
         } else {
-          const content = notesContentMap[item.path] || '';
-          // Extract #tags (ignoring markdown headings)
-          const tagMatches = content.match(/(?:^|\s)#([a-zA-Z0-9_\-/]+)/g) || [];
-          const tags = Array.from(
-            new Set(tagMatches.map((t) => t.trim().replace(/^#/, '')))
-          );
+          const content = notesIndex[item.path] || '';
+          const tags = extractInlineTags(content);
 
           list.push({
             path: item.path,
@@ -142,7 +144,7 @@ export const BaseView: React.FC<BaseViewProps> = ({ filePath }) => {
 
     traverse(fileTree, '');
     return list;
-  }, [fileTree, notesContentMap]);
+  }, [fileTree, notesIndex]);
 
   // Filtered & Sorted notes
   const displayedNotes = useMemo(() => {

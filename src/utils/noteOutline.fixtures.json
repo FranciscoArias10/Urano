@@ -1,0 +1,90 @@
+[
+  {
+    "text": "",
+    "outline": ""
+  },
+  {
+    "text": "Solo texto.\nMás texto.",
+    "outline": ""
+  },
+  {
+    "text": "# Título\n\nVe a [[Nota A]] y [[Nota B|alias]] y [[Nota A#Sección]].",
+    "outline": "V  [[Nota A]] y [[Nota B|alias]] y [[Nota A#Sección]]\n"
+  },
+  {
+    "text": "Texto ![[foto.png]] y ![img](img/foto%201.png \"x\") y [md](Nota%20B.md) y [web](https://a.com/#no).",
+    "outline": "T  ![[foto.png]] y ![img](img/foto%201.png \"x\") y [md](Nota%20B.md) y [web](https://a.com/#no)\n"
+  },
+  {
+    "text": "---\ntags: [uno, dos/tres]\naliases:\n  - x\n---\nTexto #cuatro y #Cuatro, #123 #año-2024 #a/b/ fin",
+    "outline": "---\ntags: [uno, dos/tres]\naliases:\n  - x\n---\nT  #cuatro y #Cuatro, #123 #año-2024 #a/b/\n"
+  },
+  {
+    "text": "---\ntags:\n  - alfa\n  - beta\ntitle: x\n---\n\n#gamma\r\n[[Nota A]]\r\n",
+    "outline": "---\ntags:\n  - alfa\n  - beta\ntitle: x\n---\n#gamma\n[[Nota A]]\n"
+  },
+  {
+    "text": "---\nsin cierre\n#tag [[Nota B]]",
+    "outline": "#tag [[Nota B]]\n"
+  },
+  {
+    "text": "Código `[[No]]` y `#no` pero [[Nota A]] #si\n```js\n#include [[Nota B]]\n// #dentro\n```\nfuera #fuera [[Nota C]]",
+    "outline": "Código `[[No]]` y `#no` pero [[Nota A]] #si\n```js\n#include [[Nota B]]\n// #dentro\n```\nf  #fuera [[Nota C]]\n"
+  },
+  {
+    "text": "~~~\n[[Nota A]] #x\n~~~\n[[Nota B]] #y",
+    "outline": "~~~\n[[Nota A]] #x\n~~~\n[[Nota B]] #y\n"
+  },
+  {
+    "text": "Texto ```inline [[Nota A]]``` sigue [[Nota B]]",
+    "outline": "Texto ```inline [[Nota A]]``` sigue [[Nota B]]\n"
+  },
+  {
+    "text": "[[Nota A]]#pegado y palabra#no (#paren) \"#comillas\" ,#coma",
+    "outline": "[[Nota A]]#pegado\n"
+  },
+  {
+    "text": "## #h2tag\n##no ### #si #🚀cohete #éñ",
+    "outline": "## #h2tag\n##no   #si #🚀cohete #éñ\n"
+  },
+  {
+    "text": "[ ] tarea #hacer\n- [x] hecho [[Nota A]]",
+    "outline": "[  #hacer\n-  [[Nota A]]\n"
+  },
+  {
+    "text": "[ref [[Nota A]] fin](x.md) y [a](b (c).md) [vacío]()",
+    "outline": "[  [[Nota A]]   [a](b (c).  [vacío]()\n"
+  },
+  {
+    "text": "[[Nota A]] [[]] [[ Nota B ]] [[a]b]] ] [[[Nota C]]] !! [[Nota D]] ![[Nota E]]",
+    "outline": "[[Nota A]] [[]] [[ Nota B ]] [[a]b]] ] [[[Nota C]]] !! [[Nota D]] ![[Nota E]]\n"
+  },
+  {
+    "text": "tab\t#tab #nbsp　#ideo﻿#bom#nel",
+    "outline": "t \t#tab #nbsp　#ideo﻿#bom#nel\n"
+  },
+  {
+    "text": "[[carpeta/Nota F.md]] [[./Nota A]] [[Nota\\B]] [[Fantasma]]",
+    "outline": "[[carpeta/Nota F.md]] [[./Nota A]] [[Nota\\B]] [[Fantasma]]\n"
+  },
+  {
+    "text": "{\"nodes\":[{\"text\":\"[[Nota A]]\\n#tag otra cosa larga\",\"file\":\"Nota B.md\"}]}",
+    "outline": "{ \"[[Nota A]]\n"
+  },
+  {
+    "text": "[[abierta sin cerrar y [[Nota A]] luego #t",
+    "outline": "[[abierta sin cerrar y [[Nota A]]   #t\n"
+  },
+  {
+    "text": "!\\[[x]](y) [a][b](Nota%20B.md) [x] (Nota A.md) ![a [b](Nota%20B.md)",
+    "outline": "!\\[[x]]( ][b](Nota%20B.md)   ![a [b](Nota%20B.md)\n"
+  },
+  {
+    "text": "larga línea con muchas palabras seguidas ![[foto.png|300]] otra vez muchas palabras #fin. Y ya",
+    "outline": "l  ![[foto.png|300]]   #fin.\n"
+  },
+  {
+    "text": "> cita con [[Nota B#^bloque|ver]] y #tag/anidado/tres\n| tabla | [[Nota A\\|x]] |",
+    "outline": ">  [[Nota B#^bloque|ver]] y #tag/anidado/tres\n|  [[Nota A\\|x]]\n"
+  }
+]

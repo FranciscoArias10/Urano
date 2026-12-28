@@ -1,3 +1,4 @@
+use crate::services::note_outline::note_outline;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -705,8 +706,30 @@ impl VaultService {
         }
     }
 
-    /// Reads content of all markdown notes in the vault for fast graph view generation
+    /// Reads content of all markdown notes in the vault
     pub fn get_vault_notes_content(vault_path: &Path) -> Result<HashMap<String, String>, String> {
+        Self::collect_notes(vault_path, Some)
+    }
+
+    /// Outline (links and tags) of every note of the vault
+    pub fn get_notes_index(vault_path: &Path) -> Result<HashMap<String, String>, String> {
+        Self::collect_notes(vault_path, |text| Some(note_outline(&text)))
+    }
+
+    /// Content of the notes that contain any of `needles`, ignoring case
+    pub fn search_notes(vault_path: &Path, needles: &[String]) -> Result<HashMap<String, String>, String> {
+        let needles: Vec<String> = needles.iter().map(|n| n.to_lowercase()).collect();
+        Self::collect_notes(vault_path, |text| {
+            let lower = text.to_lowercase();
+            needles.iter().any(|n| lower.contains(n.as_str())).then_some(text)
+        })
+    }
+
+    /// Applies `keep` to the content of every note, one at a time, and collects what it returns
+    fn collect_notes(
+        vault_path: &Path,
+        keep: impl Fn(String) -> Option<String>,
+    ) -> Result<HashMap<String, String>, String> {
         let mut map = HashMap::new();
         for entry in walkdir::WalkDir::new(vault_path)
             .into_iter()
@@ -726,7 +749,7 @@ impl VaultService {
                     || ext.eq_ignore_ascii_case("markdown")
                     || ext.eq_ignore_ascii_case("canvas")
                 {
-                    if let Ok(content) = fs::read_to_string(path) {
+                    if let Some(content) = fs::read_to_string(path).ok().and_then(&keep) {
                         map.insert(path.to_string_lossy().to_string(), content);
                     }
                 }

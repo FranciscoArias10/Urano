@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   ChevronDown,
@@ -26,7 +26,8 @@ import {
   findProtectedInlineRanges,
   isRangeOverlapping,
 } from './mentionScan';
-import { useStableNotesContent } from './useStableNotes';
+import { useDebouncedValue } from './useStableNotes';
+import { readNotes, searchNotes } from '../../services/vaultNotes';
 
 const EMPTY_FILTERS: string[] = [];
 
@@ -51,6 +52,12 @@ export interface MentionFileGroup {
   mtime: number;
   matches: MentionMatch[];
 }
+
+const NO_MENTIONS: {
+  activeFile: string | null;
+  linkedGroups: MentionFileGroup[];
+  unlinkedGroups: MentionFileGroup[];
+} = { activeFile: null, linkedGroups: [], unlinkedGroups: [] };
 
 export interface EmbeddedBacklinksProps {
   activeFile: string;
@@ -323,9 +330,7 @@ export const EmbeddedBacklinks: React.FC<EmbeddedBacklinksProps> = ({
 }) => {
   const t = useT();
   const activeVault = useVaultStore((s) => s.activeVault);
-  const rawNotesContentMap = useVaultStore((s) => s.notesContentMap);
-  // Escribir en la nota activa no debe re-escanear toda la bóveda
-  const notesContentMap = useStableNotesContent(rawNotesContentMap, activeFile);
+  const notesRevision = useVaultStore((s) => s.notesRevision);
   const fileTree = useVaultStore((s) => s.fileTree);
   const selectFile = useVaultStore((s) => s.selectFile);
   const updateNoteContent = useVaultStore((s) => s.updateNoteContent);
@@ -341,18 +346,36 @@ export const EmbeddedBacklinks: React.FC<EmbeddedBacklinksProps> = ({
   const [unlinkedOpen, setUnlinkedOpen] = useState(true);
   const [collapsedFiles, setCollapsedFiles] = useState<Record<string, boolean>>({});
 
-  const { linkedGroups, unlinkedGroups } = useMemo(
-    () =>
-      scanBacklinkMentions(
-        activeFile,
-        cleanTitle,
-        activeVault,
-        notesContentMap,
-        fileTree,
-        userIgnoreFilters
-      ),
-    [activeFile, cleanTitle, activeVault, notesContentMap, fileTree, userIgnoreFilters]
-  );
+  const [mentions, setMentions] = useState(NO_MENTIONS);
+  // While typing in the title, wait before searching the whole vault
+  const searchedTitle = useDebouncedValue(cleanTitle.trim(), 200);
+  useEffect(() => {
+    if (!activeVault || !searchedTitle) {
+      setMentions(NO_MENTIONS);
+      return;
+    }
+    let cancelled = false;
+    searchNotes(activeVault, [searchedTitle])
+      .then((notes) => {
+        if (cancelled) return;
+        const found = scanBacklinkMentions(
+          activeFile,
+          searchedTitle,
+          activeVault,
+          notes,
+          fileTree,
+          userIgnoreFilters
+        );
+        setMentions({ activeFile, ...found });
+      })
+      .catch((err) => console.warn('No se pudieron buscar las menciones:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [activeFile, searchedTitle, activeVault, notesRevision, fileTree, userIgnoreFilters]);
+  // Never show the mentions of the previous note
+  const { linkedGroups, unlinkedGroups } =
+    mentions.activeFile === activeFile ? mentions : NO_MENTIONS;
 
   const visibleLinkedGroups = useMemo(
     () => filterAndSortGroups(linkedGroups, filterQuery, sortOrder),
@@ -398,8 +421,7 @@ export const EmbeddedBacklinks: React.FC<EmbeddedBacklinksProps> = ({
     const targetTitle = cleanTitle.trim();
     if (!targetTitle) return;
 
-    const latestMap = useVaultStore.getState().notesContentMap;
-    const currentContent = latestMap[filePath] ?? notesContentMap[filePath];
+    const currentContent = (await readNotes([filePath]))[filePath];
     if (typeof currentContent !== 'string') return;
 
     // Revalidar contra el contenido actual: la mención debe seguir existiendo y estar en prosa

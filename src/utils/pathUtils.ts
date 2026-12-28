@@ -215,7 +215,7 @@ export function resolveVaultLinkTarget(
   fileTree: FileItem[],
   activeVault?: string | null
 ): string | null {
-  return resolveLinkAgainstFiles(rawTarget, flattenTreeFiles(fileTree), activeVault);
+  return resolveLinkAgainstFiles(rawTarget, getFileIndex(fileTree, activeVault), activeVault);
 }
 
 function flattenTreeFiles(fileTree: FileItem[]): FileItem[] {
@@ -238,32 +238,75 @@ export function createVaultLinkResolver(
   fileTree: FileItem[],
   activeVault?: string | null
 ): (rawTarget: string) => string | null {
-  const allFiles = flattenTreeFiles(fileTree);
+  const index = getFileIndex(fileTree, activeVault);
   const cache = new Map<string, string | null>();
   return (rawTarget: string) => {
     if (cache.has(rawTarget)) return cache.get(rawTarget) ?? null;
-    const resolved = resolveLinkAgainstFiles(rawTarget, allFiles, activeVault);
+    const resolved = resolveLinkAgainstFiles(rawTarget, index, activeVault);
     cache.set(rawTarget, resolved);
     return resolved;
   };
 }
 
+/** Lookup tables of a file tree. When several files share a key, the first one wins. */
+interface FileIndex {
+  isEmpty: boolean;
+  /** Keys: `full:` path, `rel:` path inside the vault and `name:`, also without extension. */
+  paths: Map<string, string>;
+  /** Files by last path segment, to match targets with a folder: `[lower-case path, path]`. */
+  bySegment: Map<string, Array<[string, string]>>;
+}
+
+type ExtensionMode = 'ext' | 'md' | 'any';
+
+const stripExtension = (path: string, mode: ExtensionMode): string =>
+  mode === 'ext' ? path : path.replace(mode === 'md' ? MD_EXT_RE : NOTE_EXT_RE, '');
+
+/** One index per tree: every change of the vault creates a new tree. */
+const fileIndexes = new WeakMap<FileItem[], { vault: string; index: FileIndex }>();
+
+function getFileIndex(fileTree: FileItem[], activeVault?: string | null): FileIndex {
+  const vault = activeVault ? normalizePath(activeVault).toLowerCase() : '';
+  const known = fileTree && fileIndexes.get(fileTree);
+  if (known && known.vault === vault) return known.index;
+
+  const files = flattenTreeFiles(fileTree);
+  const index: FileIndex = { isEmpty: files.length === 0, paths: new Map(), bySegment: new Map() };
+  const add = (key: string, path: string) => {
+    if (!index.paths.has(key)) index.paths.set(key, path);
+  };
+  for (const { path, name } of files) {
+    const norm = normalizePath(path);
+    const lower = norm.toLowerCase();
+    const rel = vault && lower.startsWith(`${vault}/`) ? norm.slice(vault.length + 1) : norm;
+    add(`full:${lower}`, path);
+    for (const mode of ['ext', 'md', 'any'] as const) {
+      add(`rel:${mode}:${stripExtension(rel, mode).toLowerCase()}`, path);
+      add(`name:${mode}:${stripExtension(name, mode).toLowerCase()}`, path);
+      const stripped = stripExtension(norm, mode).toLowerCase();
+      const segment = `${mode}:${stripped.slice(stripped.lastIndexOf('/') + 1)}`;
+      const sameName = index.bySegment.get(segment);
+      if (sameName) sameName.push([stripped, path]);
+      else index.bySegment.set(segment, [[stripped, path]]);
+    }
+  }
+  if (fileTree) fileIndexes.set(fileTree, { vault, index });
+  return index;
+}
+
 function resolveLinkAgainstFiles(
   rawTarget: string,
-  allFiles: FileItem[],
+  index: FileIndex,
   activeVault?: string | null
 ): string | null {
   const { targetPath, isExternalUrl } = parseLinkTargetParts(rawTarget);
-  if (!targetPath || isExternalUrl) return null;
-  if (allFiles.length === 0) return null;
+  if (!targetPath || isExternalUrl || index.isEmpty) return null;
 
   const lowerFullTarget = targetPath.toLowerCase();
 
   // 1. Exact full path match
-  const exactFull = allFiles.find(
-    (f) => normalizePath(f.path).toLowerCase() === lowerFullTarget
-  );
-  if (exactFull) return exactFull.path;
+  const exactFull = index.paths.get(`full:${lowerFullTarget}`);
+  if (exactFull) return exactFull;
 
   const normVault = activeVault ? normalizePath(activeVault) : '';
   const lowerVault = normVault.toLowerCase();
@@ -277,74 +320,33 @@ function resolveLinkAgainstFiles(
 
   const lowerRelTarget = relTarget.toLowerCase();
   const baseTarget = lowerRelTarget.split('/').pop() || '';
-  const hasExt = FILE_EXT_RE.test(baseTarget);
-  const hasDir = lowerRelTarget.includes('/');
-
-  const getRelPath = (filePath: string): string => {
-    const norm = normalizePath(filePath);
-    if (lowerVault && norm.toLowerCase().startsWith(`${lowerVault}/`)) {
-      return norm.slice(lowerVault.length + 1);
-    }
-    return norm;
-  };
+  // A target without extension prefers Markdown notes over canvases and bases
+  const modes: ExtensionMode[] = FILE_EXT_RE.test(baseTarget) ? ['ext'] : ['md', 'any'];
 
   // 2. Exact vault-relative path match
   if (normVault) {
-    if (hasExt) {
-      const exactRel = allFiles.find((f) => getRelPath(f.path).toLowerCase() === lowerRelTarget);
-      if (exactRel) return exactRel.path;
-    } else {
-      const exactRelMd = allFiles.find(
-        (f) => getRelPath(f.path).replace(MD_EXT_RE, '').toLowerCase() === lowerRelTarget
-      );
-      if (exactRelMd) return exactRelMd.path;
-
-      const exactRelAny = allFiles.find(
-        (f) => getRelPath(f.path).replace(NOTE_EXT_RE, '').toLowerCase() === lowerRelTarget
-      );
-      if (exactRelAny) return exactRelAny.path;
+    for (const mode of modes) {
+      const exactRel = index.paths.get(`rel:${mode}:${lowerRelTarget}`);
+      if (exactRel) return exactRel;
     }
   }
 
   // 3. Relative subpath suffix match when target includes a folder qualifier
-  if (hasDir) {
-    if (hasExt) {
-      const suffixMatch = allFiles.find((f) =>
-        normalizePath(f.path).toLowerCase().endsWith(`/${lowerRelTarget}`)
-      );
-      if (suffixMatch) return suffixMatch.path;
-    } else {
-      const suffixMd = allFiles.find((f) => {
-        const normNoMd = normalizePath(f.path).replace(MD_EXT_RE, '').toLowerCase();
-        return normNoMd === lowerRelTarget || normNoMd.endsWith(`/${lowerRelTarget}`);
-      });
-      if (suffixMd) return suffixMd.path;
-
-      const suffixAny = allFiles.find((f) => {
-        const normNoExt = normalizePath(f.path).replace(NOTE_EXT_RE, '').toLowerCase();
-        return normNoExt === lowerRelTarget || normNoExt.endsWith(`/${lowerRelTarget}`);
-      });
-      if (suffixAny) return suffixAny.path;
+  if (lowerRelTarget.includes('/')) {
+    for (const mode of modes) {
+      const match = index.bySegment
+        .get(`${mode}:${baseTarget}`)
+        ?.find(([path]) => path === lowerRelTarget || path.endsWith(`/${lowerRelTarget}`));
+      if (match) return match[1];
     }
     return null;
   }
 
   // 4. Shortest bare-name match when target contains no '/'
-  if (hasExt) {
-    const byName = allFiles.find((f) => f.name.toLowerCase() === lowerRelTarget);
-    if (byName) return byName.path;
-  } else {
-    const byMdBase = allFiles.find(
-      (f) => f.name.replace(MD_EXT_RE, '').toLowerCase() === lowerRelTarget
-    );
-    if (byMdBase) return byMdBase.path;
-
-    const byAnyBase = allFiles.find(
-      (f) => f.name.replace(NOTE_EXT_RE, '').toLowerCase() === lowerRelTarget
-    );
-    if (byAnyBase) return byAnyBase.path;
+  for (const mode of modes) {
+    const byName = index.paths.get(`name:${mode}:${lowerRelTarget}`);
+    if (byName) return byName;
   }
-
   return null;
 }
 

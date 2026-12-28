@@ -48,7 +48,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const { activeVault, createNote, files, notesContentMap, activeFile, fileContent } =
+  const { activeVault, createNote, files, notesIndex, activeFile, fileContent } =
     useVaultStore();
 
   const userIgnoreFilters = useSettingsStore((s) => s.settings.userIgnoreFilters) || [];
@@ -129,13 +129,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const unresolvedLinks = React.useMemo(() => {
     if (!isOpen || mode !== 'files' || showExistingOnly) return [];
     return extractUnresolvedWikilinks(
-      notesContentMap,
+      notesIndex,
       sourceFiles,
       activeVault || null,
       activeFile,
       fileContent
     );
-  }, [isOpen, mode, showExistingOnly, notesContentMap, sourceFiles, activeVault, activeFile, fileContent]);
+  }, [isOpen, mode, showExistingOnly, notesIndex, sourceFiles, activeVault, activeFile, fileContent]);
 
   if (!isOpen) return null;
 

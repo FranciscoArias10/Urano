@@ -66,6 +66,11 @@ export function getVaultRelativePathWithExt(
   return normFile.replace(/^\/+/, '');
 }
 
+/** Name of the tag in a `tag:#name` query. */
+export function parseTagQuery(query: string): string | undefined {
+  return /^tag:\s*#?(\S+)$/i.exec(query)?.[1].replace(/\/$/, '');
+}
+
 /**
  * Builds Global Search results across the vault:
  * - Normalizes Windows `\` paths so `fileName` never displays `C:\...`
@@ -84,7 +89,7 @@ export function buildGlobalSearchResults(
 
   const qLower = qRaw.toLowerCase();
   const matchLen = qRaw.length;
-  const tagQuery = /^tag:\s*#?(\S+)$/i.exec(qRaw)?.[1].replace(/\/$/, '');
+  const tagQuery = parseTagQuery(qRaw);
   const { activeVault, activeFile, activeFileContent, ignoreFilters = [] } = options;
 
   // Build effective map overlaying unsaved active Markdown buffer if present

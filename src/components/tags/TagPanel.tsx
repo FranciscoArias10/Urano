@@ -10,7 +10,7 @@ const SORT_STORAGE_KEY = 'urano_tag_pane_sort';
 /** Core plugin "Tags view": every tag of the vault with the number of notes that use it. */
 export const TagPanel: React.FC<{ onOpenSearch: (query: string) => void }> = ({ onOpenSearch }) => {
   const t = useT();
-  const { notesContentMap, activeFile, activeVault, fileContent } = useVaultStore();
+  const { notesIndex, activeFile, activeVault, fileContent } = useVaultStore();
   const ignoreFilters = useSettingsStore((s) => s.settings.userIgnoreFilters);
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -19,9 +19,9 @@ export const TagPanel: React.FC<{ onOpenSearch: (query: string) => void }> = ({ 
   );
 
   const tree = useMemo(() => {
-    const notes = activeFile ? { ...notesContentMap, [activeFile]: fileContent } : notesContentMap;
+    const notes = activeFile ? { ...notesIndex, [activeFile]: fileContent } : notesIndex;
     return buildTagTree(notes, { ignoreFilters, vaultPath: activeVault, sort });
-  }, [notesContentMap, activeFile, fileContent, ignoreFilters, activeVault, sort]);
+  }, [notesIndex, activeFile, fileContent, ignoreFilters, activeVault, sort]);
   const visible = useMemo(() => filterTagTree(tree, query), [tree, query]);
 
   const toggleSort = () => {

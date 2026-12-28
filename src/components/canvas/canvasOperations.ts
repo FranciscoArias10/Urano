@@ -7,7 +7,6 @@ import {
 import { FileItem } from '../../types';
 import { isImagePath } from '../../services/storageAdapter';
 import {
-  isSamePath,
   normalizePath,
   resolveFilePathInVault,
   resolveVaultLinkTarget,
@@ -81,30 +80,6 @@ export function resolveCanvasVaultFile(
     if (fromVault) return fromVault;
   }
   return rawFile;
-}
-
-/**
- * Finds note markdown content in `notesContentMap` regardless of `/` vs `\` or relative vs absolute key.
- */
-export function findNoteContentInMap(
-  notesContentMap: Record<string, string>,
-  resolvedPath: string,
-  rawFile?: string
-): string {
-  if (resolvedPath && Object.prototype.hasOwnProperty.call(notesContentMap, resolvedPath)) {
-    return notesContentMap[resolvedPath];
-  }
-  if (rawFile && Object.prototype.hasOwnProperty.call(notesContentMap, rawFile)) {
-    return notesContentMap[rawFile];
-  }
-  const target = resolvedPath || rawFile || '';
-  if (!target) return '';
-  for (const [key, val] of Object.entries(notesContentMap)) {
-    if (isSamePath(key, target)) {
-      return val;
-    }
-  }
-  return '';
 }
 
 /**

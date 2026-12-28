@@ -121,7 +121,6 @@ export const FileRecoveryModal: React.FC<FileRecoveryModalProps> = ({ isOpen, on
     activeVault,
     activeFile,
     fileContent,
-    notesContentMap,
     updateNoteContent,
     selectFile,
   } = useVaultStore();
@@ -242,9 +241,6 @@ export const FileRecoveryModal: React.FC<FileRecoveryModalProps> = ({ isOpen, on
     if (!selectedFileGroup) return '';
     if (activeFile && isSamePath(activeFile, selectedFileGroup.path)) {
       return fileContent;
-    }
-    for (const [k, v] of Object.entries(notesContentMap)) {
-      if (isSamePath(k, selectedFileGroup.path)) return v;
     }
     if (diskContent && isSamePath(diskContent.path, selectedFileGroup.path)) {
       return diskContent.content;

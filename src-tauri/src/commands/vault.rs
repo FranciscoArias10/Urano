@@ -1,3 +1,4 @@
+use crate::services::note_outline::note_outline;
 use crate::services::vault::{FileItem, VaultService, VaultWelcomeStatus};
 use std::collections::HashMap;
 use std::path::Path;
@@ -185,7 +186,39 @@ pub fn rename_file(old_path: String, new_path: String) -> Result<(), String> {
     VaultService::rename_item(Path::new(&old_path), Path::new(&new_path))
 }
 
-#[tauri::command]
+/// Outline of every note, or only of `paths`. The ones that cannot be read are left out.
+#[tauri::command(async)]
+pub fn get_notes_index(
+    vault_path: String,
+    paths: Option<Vec<String>>,
+) -> Result<HashMap<String, String>, String> {
+    match paths {
+        Some(paths) => Ok(read_notes(paths)
+            .into_iter()
+            .map(|(path, text)| (path, note_outline(&text)))
+            .collect()),
+        None => VaultService::get_notes_index(Path::new(&vault_path)),
+    }
+}
+
+/// Content of `paths`. The ones that cannot be read are left out.
+#[tauri::command(async)]
+pub fn read_notes(paths: Vec<String>) -> HashMap<String, String> {
+    paths
+        .into_iter()
+        .filter_map(|p| VaultService::read_file(Path::new(&p)).ok().map(|text| (p, text)))
+        .collect()
+}
+
+#[tauri::command(async)]
+pub fn search_notes(
+    vault_path: String,
+    needles: Vec<String>,
+) -> Result<HashMap<String, String>, String> {
+    VaultService::search_notes(Path::new(&vault_path), &needles)
+}
+
+#[tauri::command(async)]
 pub fn get_vault_notes_content(vault_path: String) -> Result<HashMap<String, String>, String> {
     VaultService::get_vault_notes_content(Path::new(&vault_path))
 }

@@ -50,7 +50,7 @@ function flattenFiles(items: FileItem[], out: FileItem[] = []): FileItem[] {
  * - Solo los destinos que no existen en la bóveda generan nodos fantasma.
  */
 export function buildGraphData(
-  notesContentMap: Record<string, string>,
+  notesIndex: Record<string, string>,
   fileTree: FileItem[],
   activeVault: string | null,
   ignoreFilters: string[],
@@ -113,7 +113,7 @@ export function buildGraphData(
     if (t) t.val += 0.8;
   };
 
-  for (const [filePath, content] of Object.entries(notesContentMap)) {
+  for (const [filePath, content] of Object.entries(notesIndex)) {
     if (isPathExcluded(filePath, ignoreFilters, activeVault)) continue;
     const source = ensureFileNode(filePath, 'note');
 

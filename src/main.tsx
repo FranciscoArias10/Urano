@@ -22,7 +22,9 @@ if (!(window as any).__TAURI_INTERNALS__) {
       if (cmd === 'get_custom_locales_dir') return `${args?.vaultPath}/.urano/locales`;
       if (cmd === 'open_path' || cmd === 'set_canvas_pinch_capture') return null;
       if (cmd === 'open_vault' || cmd === 'list_vault_files') return sampleFiles;
-      if (cmd === 'get_vault_notes_content') return mockFileContent;
+      if (['get_vault_notes_content', 'get_notes_index', 'read_notes', 'search_notes'].includes(cmd)) {
+        return mockFileContent;
+      }
       if (cmd === 'read_file') return mockFileContent[args?.filePath] || 'Contenido de nota';
       if (cmd === 'write_file') {
         if (args?.filePath) mockFileContent[args.filePath] = args?.content;

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, createContext, useContext } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, createContext, useContext } from 'react';
 import {
   ChevronRight,
   ChevronDown,
@@ -501,9 +501,7 @@ export const FileTree: React.FC<FileTreeProps> = ({ items, depth = 0, onOpenInNe
             }
           }}
         >
-          {items.map((item) => (
-            <FileTreeItem key={normalizePath(item.path)} item={item} depth={depth} />
-          ))}
+          <FileTreeRows items={items} depth={depth} />
         </div>
 
         {/* Root Context Menu Modal */}
@@ -527,6 +525,108 @@ export const FileTree: React.FC<FileTreeProps> = ({ items, depth = 0, onOpenInNe
         )}
       </div>
     </FileTreeContext.Provider>
+  );
+};
+
+/** Siblings are mounted in blocks of this size; shorter lists are always mounted. */
+const ROWS_PER_BLOCK = 25;
+const ALWAYS_MOUNTED_ROWS = 10;
+/** Blocks this close to the visible area (px) are already mounted when scrolling reaches them. */
+const MOUNT_MARGIN = 600;
+/** Height of one row, measured on the blocks that are mounted. */
+let rowHeight = 24;
+
+/** Rows `items` take on screen, with the open folders expanded. */
+export function countVisibleRows(items: FileItem[], collapsedMap: Record<string, boolean>): number {
+  let rows = items.length;
+  for (const item of items) {
+    if (item.isDir && item.children?.length && !collapsedMap[toCollapsedKey(item.path)]) {
+      rows += countVisibleRows(item.children, collapsedMap);
+    }
+  }
+  return rows;
+}
+
+const containsPath = (items: FileItem[], path: string | null | undefined): boolean => {
+  if (!path) return false;
+  const key = toCollapsedKey(path);
+  return items.some((item) => {
+    const itemKey = toCollapsedKey(item.path);
+    return key === itemKey || (item.isDir && key.startsWith(`${itemKey}/`));
+  });
+};
+
+/** Files and folders of one level. In long lists only the rows near the visible area exist. */
+const FileTreeRows: React.FC<{ items: FileItem[]; depth: number }> = ({ items, depth }) => {
+  if (items.length <= ALWAYS_MOUNTED_ROWS) {
+    return (
+      <>
+        {items.map((item) => (
+          <FileTreeItem key={normalizePath(item.path)} item={item} depth={depth} />
+        ))}
+      </>
+    );
+  }
+  const blocks: FileItem[][] = [];
+  for (let i = 0; i < items.length; i += ROWS_PER_BLOCK) blocks.push(items.slice(i, i + ROWS_PER_BLOCK));
+  return (
+    <>
+      {blocks.map((block, i) => (
+        <FileTreeBlock key={i} items={block} depth={depth} />
+      ))}
+    </>
+  );
+};
+
+const FileTreeBlock: React.FC<{ items: FileItem[]; depth: number }> = ({ items, depth }) => {
+  const ctx = useContext(FileTreeContext);
+  const blockRef = useRef<HTMLDivElement>(null);
+  const [isNear, setIsNear] = useState(false);
+  const activeFile = useVaultStore((s) => (s.autoReveal ? s.activeFile : null));
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+
+  // Rows that have to be scrolled to or edited must exist wherever they are
+  const mounted =
+    isNear ||
+    containsPath(items, ctx?.renamingPath) ||
+    containsPath(items, ctx?.revealedPath) ||
+    containsPath(items, activeFile);
+  const rows = countVisibleRows(items, ctx?.collapsedMap ?? {});
+
+  useLayoutEffect(() => {
+    const block = blockRef.current;
+    const scroller = block?.closest<HTMLElement>('.overflow-y-auto') ?? null;
+    if (!block) return;
+    // Checked before the first paint, so the visible rows never flash
+    const area = scroller?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+    const box = block.getBoundingClientRect();
+    setIsNear(box.bottom > area.top - MOUNT_MARGIN && box.top < area.bottom + MOUNT_MARGIN);
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const near = entries[entries.length - 1].isIntersecting;
+        // Removing the row being dragged would cancel the drag
+        if (near || !containsPath(itemsRef.current, activeDraggedItemPath)) setIsNear(near);
+      },
+      { root: scroller, rootMargin: `${MOUNT_MARGIN}px 0px` }
+    );
+    observer.observe(block);
+    return () => observer.disconnect();
+  }, []);
+
+  useLayoutEffect(() => {
+    const row = mounted ? blockRef.current?.querySelector<HTMLElement>('[data-file-tree-row]') : null;
+    if (row?.offsetHeight) rowHeight = row.offsetHeight;
+  }, [mounted]);
+
+  return (
+    <div ref={blockRef} className="shrink-0" style={mounted ? undefined : { height: rows * rowHeight }}>
+      {mounted &&
+        items.map((item) => (
+          <FileTreeItem key={normalizePath(item.path)} item={item} depth={depth} />
+        ))}
+    </div>
   );
 };
 
@@ -1010,6 +1110,7 @@ const FileTreeItem: React.FC<FileTreeItemProps> = ({ item, depth }) => {
     >
       <div
         ref={itemRef}
+        data-file-tree-row
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === 'F2' && !isRenaming) {
@@ -1106,9 +1207,7 @@ const FileTreeItem: React.FC<FileTreeItemProps> = ({ item, depth }) => {
       {/* Children files & folders with Urano vertical indentation line */}
       {item.isDir && isOpen && item.children && item.children.length > 0 && (
         <div className="nav-folder-children">
-          {item.children.map((child) => (
-            <FileTreeItem key={normalizePath(child.path)} item={child} depth={depth + 1} />
-          ))}
+          <FileTreeRows items={item.children} depth={depth + 1} />
         </div>
       )}
 

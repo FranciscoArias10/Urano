@@ -13,9 +13,6 @@ export interface VaultChanges {
   removed: string[];
 }
 
-/** Above this many changed notes, reloading them all at once is cheaper than one by one. */
-const MAX_SINGLE_RELOADS = 20;
-
 const pathKey = (path: string) => normalizePath(path).toLowerCase();
 
 function collectKnownPaths(items: FileItem[], known = new Set<string>()): Set<string> {
@@ -55,37 +52,14 @@ async function reloadActiveFile(changedPaths: string[]): Promise<void> {
   useVaultStore.setState({ fileContent: onDisk });
 }
 
-/** Updates the in-memory copy of notes used by search, backlinks, tags and the graph. */
-async function reloadNotes(changedPaths: string[]): Promise<void> {
-  const notes = changedPaths.filter((p) => /\.(md|markdown)$/i.test(p));
-  if (notes.length === 0) return;
-  if (notes.length > MAX_SINGLE_RELOADS) {
-    await useVaultStore.getState().loadAllNotesContent();
-    return;
-  }
-  const contents = await Promise.all(
-    notes.map((filePath) => invoke<string>('read_file', { filePath }).catch(() => null))
-  );
-  const current = useVaultStore.getState().notesContentMap;
-  const updates: Record<string, string> = {};
-  notes.forEach((path, i) => {
-    const content = contents[i];
-    const key = Object.keys(current).find((k) => isSamePath(k, path)) ?? path;
-    if (content !== null && current[key] !== content) updates[key] = content;
-  });
-  if (Object.keys(updates).length > 0) {
-    useVaultStore.setState((s) => ({ notesContentMap: { ...s.notesContentMap, ...updates } }));
-  }
-}
-
 async function applyVaultChanges(changes: VaultChanges): Promise<void> {
-  const { activeVault, fileTree, files, refreshTree } = useVaultStore.getState();
+  const { activeVault, fileTree, files, refreshTree, reindexNotes } = useVaultStore.getState();
   if (!activeVault || !isSamePath(activeVault, changes.vault)) return;
 
   if (changesFileList(changes, fileTree, files)) {
-    await refreshTree(); // also reloads the content of every note
+    await refreshTree(); // also reloads the notes index
   } else {
-    await reloadNotes(changes.existing);
+    await reindexNotes(changes.existing.filter((p) => /\.(md|markdown)$/i.test(p)));
   }
   await reloadActiveFile(changes.existing);
 }

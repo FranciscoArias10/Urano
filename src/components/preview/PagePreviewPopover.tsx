@@ -226,21 +226,6 @@ export function computePopoverCoords(anchorRect: DOMRect): {
   return { top, left };
 }
 
-function readContentFromCache(
-  resolvedPath: string,
-  notesContentMap: Record<string, string>
-): string | null {
-  if (resolvedPath in notesContentMap) {
-    return notesContentMap[resolvedPath];
-  }
-  for (const [candidatePath, content] of Object.entries(notesContentMap)) {
-    if (isSamePath(candidatePath, resolvedPath)) {
-      return content;
-    }
-  }
-  return null;
-}
-
 function isOverlayBlockingTrigger(el: HTMLElement | null): boolean {
   if (typeof document === 'undefined') return false;
   const hasOpenOverlay = Boolean(document.querySelector('.modal, .prompt'));
@@ -310,7 +295,7 @@ export const PagePreviewPopover: React.FC<PagePreviewPopoverProps> = ({
   const activeVault = useVaultStore((s) => s.activeVault);
   const activeFile = useVaultStore((s) => s.activeFile);
   const fileContent = useVaultStore((s) => s.fileContent);
-  const notesContentMap = useVaultStore((s) => s.notesContentMap);
+  const notesRevision = useVaultStore((s) => s.notesRevision);
 
   const [activeTrigger, setActiveTrigger] =
     useState<ActiveHoverTriggerState | null>(null);
@@ -632,13 +617,6 @@ export const PagePreviewPopover: React.FC<PagePreviewPopoverProps> = ({
       return;
     }
 
-    const cached = readContentFromCache(targetPath, notesContentMap);
-    if (cached !== null) {
-      setLoadedContent(cached);
-      setIsLoadingContent(false);
-      return;
-    }
-
     let cancelled = false;
     setIsLoadingContent(true);
     invoke<string>('read_file', { filePath: targetPath })
@@ -664,7 +642,7 @@ export const PagePreviewPopover: React.FC<PagePreviewPopoverProps> = ({
     resolvedTarget,
     activeFile,
     fileContent,
-    notesContentMap,
+    notesRevision,
   ]);
 
   const coords = useMemo(() => {

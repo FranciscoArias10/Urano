@@ -103,14 +103,12 @@ export function useTemplateActions({
     setShowTemplateModal(false);
 
     const vaultState = useVaultStore.getState();
-    let rawTemplate = vaultState.notesContentMap[template.path];
-    if (rawTemplate === undefined) {
-      try {
-        rawTemplate = await invoke<string>('read_file', { filePath: template.path });
-      } catch {
-        showNotice(t('templates.notices.readError'), 4000, 'error');
-        return;
-      }
+    let rawTemplate: string;
+    try {
+      rawTemplate = await invoke<string>('read_file', { filePath: template.path });
+    } catch {
+      showNotice(t('templates.notices.readError'), 4000, 'error');
+      return;
     }
 
     const currentSettings = useSettingsStore.getState().settings;

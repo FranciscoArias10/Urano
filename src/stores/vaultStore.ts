@@ -56,6 +56,7 @@ import {
   type ValidateFileNameOptions,
 } from '../utils/fileNameValidation';
 import { confirmDialog } from '../utils/confirmDialog';
+import { searchNotes } from '../services/vaultNotes';
 
 const triggerAutoSync = (vaultPath?: string | null, vaultName?: string | null) => {
   if (vaultPath) {
@@ -212,9 +213,9 @@ function buildPrefixRenamePatch(
   newPrefix: string,
   fileTree: FileItem[],
   activeFile: string | null,
-  notesContentMap: Record<string, string>
+  notesIndex: Record<string, string>
 ): {
-  notesContentMap: Record<string, string>;
+  notesIndex: Record<string, string>;
   activeFile?: string;
   activeFileName?: string;
 } {
@@ -234,7 +235,7 @@ function buildPrefixRenamePatch(
     }
   };
   walkFiles(fileTree);
-  for (const notePath of Object.keys(notesContentMap)) recordIfMatch(notePath);
+  for (const notePath of Object.keys(notesIndex)) recordIfMatch(notePath);
   if (activeFile) recordIfMatch(activeFile);
 
   for (const originalPath of renamedPaths.values()) {
@@ -243,7 +244,7 @@ function buildPrefixRenamePatch(
   }
 
   const updatedMap: Record<string, string> = {};
-  for (const [k, v] of Object.entries(notesContentMap)) {
+  for (const [k, v] of Object.entries(notesIndex)) {
     const remapped = remapPathPrefix(k, oldPrefix, newPrefix);
     updatedMap[remapped ?? k] = v;
   }
@@ -252,13 +253,22 @@ function buildPrefixRenamePatch(
   if (remappedActive) {
     const fileName = remappedActive.substring(remappedActive.lastIndexOf('/') + 1);
     return {
-      notesContentMap: updatedMap,
+      notesIndex: updatedMap,
       activeFile: remappedActive,
       activeFileName: fileName,
     };
   }
-  return { notesContentMap: updatedMap };
+  return { notesIndex: updatedMap };
 }
+
+/** Key of `path` in a map of notes, whose paths may be written with other separators or case. */
+function findNoteKey(notes: Record<string, string>, path: string): string {
+  if (path in notes) return path;
+  return Object.keys(notes).find((k) => isSamePath(k, path)) ?? path;
+}
+
+let indexLoading: Promise<void> | null = null;
+let indexQueued: Promise<void> | null = null;
 
 function safeGetLocalStorage(key: string): string | null {
   try {
@@ -303,7 +313,7 @@ const ATTACHMENT_TARGET_EXT_RE =
  * that do not correspond to any existing file in `files`.
  */
 export function extractUnresolvedWikilinks(
-  notesContentMap: Record<string, string>,
+  notesIndex: Record<string, string>,
   files: FileItem[],
   vaultPath: string | null,
   activeFile?: string | null,
@@ -327,7 +337,7 @@ export function extractUnresolvedWikilinks(
   }
 
   const contentsByPath = new Map<string, string>();
-  for (const [notePath, noteContent] of Object.entries(notesContentMap)) {
+  for (const [notePath, noteContent] of Object.entries(notesIndex)) {
     contentsByPath.set(normalizePath(notePath), noteContent);
   }
   if (activeFile && activeContent !== undefined) {
@@ -395,8 +405,7 @@ function resolveDailyNoteTarget(
 async function readDailyNoteTemplateRaw(
   vaultRoot: string,
   templateSetting: string,
-  fileTree: FileItem[],
-  notesContentMap: Record<string, string>
+  fileTree: FileItem[]
 ): Promise<string> {
   const clean = normalizePath(templateSetting).trim().replace(/^\/+/, '');
   if (!clean) return '';
@@ -405,10 +414,6 @@ async function readDailyNoteTemplateRaw(
   const expectedPath = `${normalizePath(vaultRoot).replace(/\/+$/, '')}/${relWithExt}`;
   const treeMatch = findFileInTreeByPath(fileTree, expectedPath);
   const candidatePath = treeMatch || expectedPath;
-
-  for (const [k, v] of Object.entries(notesContentMap)) {
-    if (isSamePath(k, candidatePath)) return v;
-  }
 
   try {
     return await invoke<string>('read_file', { filePath: candidatePath });
@@ -528,7 +533,14 @@ interface VaultState {
   isDirty: boolean;
   isLoading: boolean;
   loadingMessage: string;
-  notesContentMap: Record<string, string>; // path -> content for graph & backlinks
+  /**
+   * Outline (links and tags) of every note, for the graph, backlinks and tags. A note edited
+   * in this session may have its full text here, but it must never be used as its content:
+   * read the file instead (`services/vaultNotes.ts`).
+   */
+  notesIndex: Record<string, string>;
+  /** Grows when notes other than the open one may have changed on disk. */
+  notesRevision: number;
   embeddedBacklinksOverrides: Record<string, boolean>; // normalized note path -> per-pane embedded backlinks visibility
   autoFocusTitle: boolean;
   shouldSelectTitleOnOpen: boolean;
@@ -594,7 +606,8 @@ interface VaultState {
   renameItem: (oldPath: string, newPath: string) => Promise<void>;
   openOrCreateWikilink: (noteName: string) => Promise<string>;
   getUnresolvedLinks: () => string[];
-  loadAllNotesContent: () => Promise<void>;
+  loadNotesIndex: () => Promise<void>;
+  reindexNotes: (paths: string[]) => Promise<void>;
   rebuildVaultCache: () => Promise<void>;
   closeActiveFile: () => Promise<void>;
   toggleEmbeddedBacklinksForNote: (filePath: string, defaultVal: boolean) => void;
@@ -811,7 +824,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   isDirty: false,
   isLoading: false,
   loadingMessage: '',
-  notesContentMap: {},
+  notesIndex: {},
+  notesRevision: 0,
   embeddedBacklinksOverrides: {},
   autoFocusTitle: false,
   shouldSelectTitleOnOpen: false,
@@ -1054,7 +1068,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
           fileTree: sortFileTree(tree, get().sortOrder),
           files: allFiles,
           bookmarks: vaultBookmarks,
-          notesContentMap: { [welcomePath]: welcomeContent },
+          notesIndex: { [welcomePath]: welcomeContent },
           activeFile: null,
           activeFileName: null,
           fileContent: '',
@@ -1066,7 +1080,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         });
 
         get().addRecentVault(vaultName, vaultPath);
-        void get().loadAllNotesContent();
+        void get().loadNotesIndex();
         triggerAutoSync(vaultPath, vaultName);
 
         await get().openFile(welcomePath);
@@ -1098,7 +1112,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       });
 
       get().addRecentVault(vaultName, vaultPath);
-      get().loadAllNotesContent();
+      get().loadNotesIndex();
       triggerAutoSync(vaultPath, vaultName);
 
       // Restore file based on Settings → Files and links → "Default file to open"
@@ -1165,7 +1179,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         fileTree: sortFileTree(tree, sortOrder),
         files: flattenVaultFiles(allTree),
       });
-      get().loadAllNotesContent();
+      get().loadNotesIndex();
     } catch (err) {
       console.error('Error al refrescar árbol:', err);
     }
@@ -1270,13 +1284,13 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   },
 
   updateContent: (content: string) => {
-    const { activeFile, notesContentMap } = get();
+    const { activeFile, notesIndex } = get();
     set({
       fileContent: content,
       isDirty: true,
-      notesContentMap: activeFile
-        ? { ...notesContentMap, [activeFile]: content }
-        : notesContentMap,
+      notesIndex: activeFile
+        ? { ...notesIndex, [findNoteKey(notesIndex, activeFile)]: content }
+        : notesIndex,
     });
   },
 
@@ -1286,11 +1300,11 @@ export const useVaultStore = create<VaultState>((set, get) => ({
    */
   updateNoteContent: async (filePath: string, content: string) => {
     if (!filePath) return;
-    const { activeFile, fileContent, notesContentMap } = get();
+    const { activeFile, fileContent, notesIndex } = get();
     const isActive = isSamePath(activeFile, filePath);
     const nextMap: Record<string, string> = {};
     let replacedKey = false;
-    for (const [k, v] of Object.entries(notesContentMap)) {
+    for (const [k, v] of Object.entries(notesIndex)) {
       if (isSamePath(k, filePath)) {
         nextMap[k] = content;
         replacedKey = true;
@@ -1302,7 +1316,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       nextMap[filePath] = content;
     }
     set({
-      notesContentMap: nextMap,
+      notesIndex: nextMap,
       fileContent: isActive ? content : fileContent,
     });
     try {
@@ -1310,6 +1324,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       if (isActive) {
         set({ isDirty: false });
       }
+      set((s) => ({ notesRevision: s.notesRevision + 1 }));
       useSettingsStore.getState().recordSnapshot(filePath, content);
     } catch (err) {
       console.error('Error al guardar la nota editada desde el Canvas:', err);
@@ -1332,7 +1347,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       ) {
         set({ isDirty: false });
       }
-      get().loadAllNotesContent();
+      void get().reindexNotes([savingPath]);
       triggerAutoSync(get().activeVault, get().vaultName);
     } catch (err) {
       console.error('Error al guardar archivo:', err);
@@ -1506,7 +1521,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
 
   // Open or create today's daily note respecting dailyNotesFormat, dailyNotesFolder, and template
   openTodayDailyNote: async (): Promise<string> => {
-    const { activeVault, fileTree, notesContentMap, refreshTree, selectFile, vaultName } = get();
+    const { activeVault, fileTree, refreshTree, selectFile, vaultName } = get();
     if (!activeVault) return '';
 
     const settings = useSettingsStore.getState().settings;
@@ -1568,8 +1583,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       const rawTemplate = await readDailyNoteTemplateRaw(
         activeVault,
         settings.dailyNotesTemplatePath,
-        fileTree,
-        notesContentMap
+        fileTree
       );
       initialContent = applyDailyNoteTemplateVariables(
         rawTemplate,
@@ -1587,8 +1601,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     }
 
     set((state) => ({
-      notesContentMap: {
-        ...state.notesContentMap,
+      notesIndex: {
+        ...state.notesIndex,
         [fullPath]: initialContent,
       },
     }));
@@ -1693,7 +1707,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         newPath,
         latestState.fileTree,
         latestState.activeFile,
-        latestState.notesContentMap
+        latestState.notesIndex
       )
     );
     get().remapVaultBookmarks(sourcePath, newPath);
@@ -1772,7 +1786,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     }
 
     await refreshTree();
-    get().loadAllNotesContent();
+    get().loadNotesIndex();
     triggerAutoSync(get().activeVault, get().vaultName);
     await selectFile(newPath);
 
@@ -1872,7 +1886,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   },
 
   deleteItem: async (path: string) => {
-    const { activeVault, activeFile, refreshTree, notesContentMap, fileTree } = get();
+    const { activeVault, activeFile, refreshTree, fileTree } = get();
     const settings = useSettingsStore.getState().settings;
     const trashOption = settings.trashOption || 'system';
     const deleteAttachmentsMode = settings.deleteAttachmentsWithFile || 'never';
@@ -1918,8 +1932,9 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     if (/\.(md|markdown)$/i.test(path) && deleteAttachmentsMode !== 'never') {
       try {
         const noteContent =
-          notesContentMap[path] ||
-          (await invoke<string>('read_file', { filePath: path }).catch(() => ''));
+          isSamePath(activeFile, path) && get().isDirty
+            ? get().fileContent
+            : await invoke<string>('read_file', { filePath: path }).catch(() => '');
         if (noteContent) {
           // Collect all attachment references
           const targets = new Set<string>();
@@ -1954,7 +1969,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
             };
             collect(fileTree);
 
-            const unlinkedAttachments: string[] = [];
+            const images: FileItem[] = [];
             for (const target of targets) {
               const cleanTarget = target.replace(/\\/g, '/').replace(/^\.?\//, '').toLowerCase();
               const targetName = cleanTarget.split('/').pop();
@@ -1965,23 +1980,29 @@ export const useVaultStore = create<VaultState>((set, get) => ({
                   const p = f.path.replace(/\\/g, '/').toLowerCase();
                   return p === cleanTarget || p.endsWith(`/${cleanTarget}`);
                 }) ?? allFiles.find((f) => f.name.toLowerCase() === targetName);
-              if (found && isImagePath(found.path)) {
-                // Check if used in other notes
-                // Embeds of non-note files carry their extension, so look for the full
-                // name (a bare "a" would match almost any note and keep "a.png" forever)
-                const attName = found.name;
-                const encodedName = encodeURIComponent(attName);
-                const isUsedElsewhere = Object.entries(notesContentMap).some(
-                  ([otherNotePath, content]) => {
-                    if (isSamePath(otherNotePath, path)) return false;
-                    return content.includes(attName) || content.includes(encodedName);
-                  }
-                );
-                if (!isUsedElsewhere) {
-                  unlinkedAttachments.push(found.path);
-                }
-              }
+              if (found && isImagePath(found.path) && !images.includes(found)) images.push(found);
             }
+
+            // Keep the ones used in other notes. Embeds of non-note files carry their
+            // extension, so look for the full name (a bare "a" would match almost any
+            // note and keep "a.png" forever). If the search fails, nothing is deleted.
+            const namesOf = (image: FileItem) => [image.name, encodeURIComponent(image.name)];
+            const others =
+              images.length > 0 && activeVault
+                ? await searchNotes(activeVault, images.flatMap(namesOf))
+                : {};
+            if (activeFile && get().isDirty) {
+              others[findNoteKey(others, activeFile)] = get().fileContent;
+            }
+            const unlinkedAttachments = images
+              .filter(
+                (image) =>
+                  !Object.entries(others).some(
+                    ([otherPath, text]) =>
+                      !isSamePath(otherPath, path) && namesOf(image).some((n) => text.includes(n))
+                  )
+              )
+              .map((image) => image.path);
 
             if (unlinkedAttachments.length > 0) {
               let shouldDelete = deleteAttachmentsMode === 'always';
@@ -2009,8 +2030,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     if (/\.(md|markdown|canvas|base)$/i.test(path)) {
       const preDeleteContent = isSamePath(activeFile, path)
         ? get().fileContent
-        : notesContentMap[path] ??
-          (await invoke<string>('read_file', { filePath: path }).catch(() => ''));
+        : await invoke<string>('read_file', { filePath: path }).catch(() => '');
       if (preDeleteContent) {
         useSettingsStore.getState().recordSnapshot(path, preDeleteContent, true);
       }
@@ -2021,7 +2041,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     get().pruneVaultBookmarks(path);
 
     const updatedMap: Record<string, string> = {};
-    for (const [k, v] of Object.entries(get().notesContentMap)) {
+    for (const [k, v] of Object.entries(get().notesIndex)) {
       if (!isPathOrDescendant(k, path)) {
         updatedMap[k] = v;
       }
@@ -2042,7 +2062,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     }
 
     set({
-      notesContentMap: updatedMap,
+      notesIndex: updatedMap,
       ...(activeDeleted
         ? { activeFile: null, activeFileName: null, fileContent: '', isDirty: false }
         : {}),
@@ -2055,7 +2075,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   },
 
   renameItem: async (oldPath: string, newPath: string) => {
-    const { fileTree, activeFile, notesContentMap, activeVault, vaultName } = get();
+    const { fileTree, activeFile, notesIndex, activeVault, vaultName } = get();
     const movedPairs = buildMovedFilePairs(fileTree, oldPath, newPath);
     const alwaysUpdate = useSettingsStore.getState().settings.alwaysUpdateLinks;
     // Scanned even with "Always update internal links" off: then the user is asked
@@ -2072,7 +2092,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       renameImageInCache(pair.oldPath, pair.newPath);
     }
 
-    set(buildPrefixRenamePatch(oldPath, newPath, fileTree, activeFile, notesContentMap));
+    set(buildPrefixRenamePatch(oldPath, newPath, fileTree, activeFile, notesIndex));
     get().remapVaultBookmarks(oldPath, newPath);
 
     if (scanResult && scanResult.changes.length > 0) {
@@ -2123,10 +2143,10 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   },
 
   getUnresolvedLinks: () => {
-    const { notesContentMap, files, fileTree, activeVault, activeFile, fileContent } = get();
+    const { notesIndex, files, fileTree, activeVault, activeFile, fileContent } = get();
     const sourceFiles = files.length > 0 ? files : flattenVaultFiles(fileTree);
     return extractUnresolvedWikilinks(
-      notesContentMap,
+      notesIndex,
       sourceFiles,
       activeVault,
       activeFile,
@@ -2134,16 +2154,64 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     );
   },
 
-  loadAllNotesContent: async () => {
-    const { activeVault } = get();
-    if (!activeVault) return;
-    try {
-      const map = await invoke<Record<string, string>>('get_vault_notes_content', {
-        vaultPath: activeVault,
+  loadNotesIndex: () => {
+    const run = (): Promise<void> => {
+      const load = async () => {
+        const { activeVault } = get();
+        if (!activeVault) return;
+        try {
+          const index = await invoke<Record<string, string>>('get_notes_index', {
+            vaultPath: activeVault,
+          });
+          const { activeVault: vaultNow, activeFile, fileContent, isDirty } = get();
+          if (vaultNow !== activeVault) return;
+          // Edits made while loading are not on disk yet
+          if (isDirty && activeFile) index[findNoteKey(index, activeFile)] = fileContent;
+          set((s) => ({ notesIndex: index, notesRevision: s.notesRevision + 1 }));
+        } catch (err) {
+          console.warn('No se pudo cargar el índice de notas:', err);
+        }
+      };
+      indexLoading = load().finally(() => {
+        indexLoading = null;
       });
-      set({ notesContentMap: map || {} });
+      return indexLoading;
+    };
+    if (!indexLoading) return run();
+    // A load in progress may miss the latest changes: do one more, shared by every caller
+    indexQueued ??= indexLoading.then(() => {
+      indexQueued = null;
+      return run();
+    });
+    return indexQueued;
+  },
+
+  /** Updates the index of notes that changed on disk. */
+  reindexNotes: async (paths: string[]) => {
+    const { activeVault } = get();
+    if (!activeVault || paths.length === 0) return;
+    try {
+      const fresh = await invoke<Record<string, string>>('get_notes_index', {
+        vaultPath: activeVault,
+        paths,
+      });
+      const { activeVault: vaultNow, activeFile, isDirty, notesIndex: current } = get();
+      if (vaultNow !== activeVault) return;
+      const updates: Record<string, string> = {};
+      for (const [path, outline] of Object.entries(fresh)) {
+        // The open note may already have newer edits
+        if (isDirty && isSamePath(path, activeFile)) continue;
+        const key = findNoteKey(current, path);
+        if (current[key] !== outline) updates[key] = outline;
+      }
+      if (Object.keys(updates).length > 0) {
+        set({ notesIndex: { ...current, ...updates } });
+      }
+      if (paths.some((path) => !isSamePath(path, activeFile))) {
+        set((s) => ({ notesRevision: s.notesRevision + 1 }));
+      }
     } catch (err) {
-      console.warn('No se pudo cargar contenido de notas:', err);
+      console.warn('No se pudo actualizar el índice de notas:', err);
     }
   },
 
@@ -2152,14 +2220,14 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     if (!activeVault) return;
     try {
       // 1. Limpiar caché en memoria de notas, enlaces, backlinks y metadatos
-      set({ notesContentMap: {} });
+      set({ notesIndex: {} });
       // 2. Re-escanear todos los archivos de la bóveda desde el backend de Rust
       await refreshTree();
       // 3. Volver a indexar el contenido de todas las notas en el mapa en memoria
-      const map = await invoke<Record<string, string>>('get_vault_notes_content', {
+      const index = await invoke<Record<string, string>>('get_notes_index', {
         vaultPath: activeVault,
       });
-      set({ notesContentMap: map || {} });
+      set((s) => ({ notesIndex: index || {}, notesRevision: s.notesRevision + 1 }));
       // 4. Emitir evento para cualquier componente que observe cambios en el caché
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('urano:rebuild-cache'));

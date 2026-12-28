@@ -141,7 +141,7 @@ export const GraphView: React.FC<GraphViewProps> = ({ onSelectNote, onClose }) =
   }, []);
 
   const t = useT();
-  const { notesContentMap, fileTree, activeVault, openOrCreateWikilink } = useVaultStore();
+  const { notesIndex, fileTree, activeVault, openOrCreateWikilink } = useVaultStore();
   const userIgnoreFilters = useSettingsStore((s) => s.settings.userIgnoreFilters);
 
   const [options, setOptions] = useState<GraphOptions>(loadOptions);
@@ -169,12 +169,12 @@ export const GraphView: React.FC<GraphViewProps> = ({ onSelectNote, onClose }) =
   // Modelo completo (nodos y enlaces) según el contenido de las notas y los filtros de tipo de nodo
   const fullGraph = useMemo(
     () =>
-      buildGraphData(notesContentMap, fileTree, activeVault, userIgnoreFilters || [], {
+      buildGraphData(notesIndex, fileTree, activeVault, userIgnoreFilters || [], {
         showTags: options.showTags,
         showAttachments: options.showAttachments,
       }),
     [
-      notesContentMap,
+      notesIndex,
       fileTree,
       activeVault,
       userIgnoreFilters,

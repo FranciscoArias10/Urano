@@ -78,9 +78,8 @@ export const MarkdownImporterModal: React.FC<{ onClose: () => void }> = ({ onClo
     try {
       const { recordSnapshot } = useSettingsStore.getState();
       for (const change of changes) recordSnapshot(change.filePath, change.originalContent, true);
-      await applyLinkChanges(changes);
-      const { notesContentMap, refreshTree } = useVaultStore.getState();
-      const failed = changes.filter((c) => notesContentMap[c.filePath] !== c.newContent).length;
+      const failed = await applyLinkChanges(changes);
+      const { refreshTree } = useVaultStore.getState();
       useNoticeStore
         .getState()
         .showNotice(

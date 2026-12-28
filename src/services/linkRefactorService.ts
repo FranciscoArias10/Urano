@@ -401,16 +401,7 @@ export function replaceLinksInCanvas(
 async function readAllVaultNotesWithUnsavedEdits(
   vaultPath: string
 ): Promise<Record<string, string>> {
-  let notesMap: Record<string, string> = {};
-
-  try {
-    notesMap = await invoke<Record<string, string>>('get_vault_notes_content', {
-      vaultPath,
-    });
-  } catch (err) {
-    console.warn('Fallback to notesContentMap from store:', err);
-    notesMap = useVaultStore.getState().notesContentMap || {};
-  }
+  let notesMap = await invoke<Record<string, string>>('get_vault_notes_content', { vaultPath });
 
   // The active note may hold unsaved edits: scan what the user actually sees.
   const { activeFile, fileContent, isDirty } = useVaultStore.getState();
@@ -525,16 +516,18 @@ export async function scanFolderLinkRefactor(
 }
 
 /**
- * Applies precomputed link changes to disk, `notesContentMap`, and live CodeMirror 6 if active.
+ * Applies precomputed link changes to disk, the notes index, and live CodeMirror 6 if active.
+ * Returns how many files could not be written.
  */
 export async function applyLinkChanges(
   changes: AffectedFileChange[],
   liveReplacementPairs?: MovedFilePair[]
-): Promise<void> {
-  if (changes.length === 0) return;
+): Promise<number> {
+  if (changes.length === 0) return 0;
+  let failed = 0;
 
-  const { activeFile, activeVault, notesContentMap } = useVaultStore.getState();
-  const updatedMap = { ...notesContentMap };
+  const { activeFile, activeVault, notesIndex } = useVaultStore.getState();
+  const updatedMap = { ...notesIndex };
   const normActive = activeFile ? normalizePath(activeFile).toLowerCase() : null;
   const vaultRoot = activeVault || undefined;
 
@@ -562,11 +555,13 @@ export async function applyLinkChanges(
       await invoke('write_file', { filePath: change.filePath, content: contentToWrite });
       updatedMap[change.filePath] = contentToWrite;
     } catch (err) {
+      failed++;
       console.error(`Error updating links in ${change.filePath}:`, err);
     }
   }
 
-  useVaultStore.setState({ notesContentMap: updatedMap });
+  useVaultStore.setState({ notesIndex: updatedMap });
+  return failed;
 }
 
 /**
@@ -604,8 +599,8 @@ async function applyPhysicalRename(oldPath: string, newPath: string): Promise<vo
   renameImageInCache(oldPath, newPath);
 
   // 3. Patch in-memory state synchronously (tree, content map, active file)
-  const { activeFile, notesContentMap, fileTree } = useVaultStore.getState();
-  const updatedMap = { ...notesContentMap };
+  const { activeFile, notesIndex, fileTree } = useVaultStore.getState();
+  const updatedMap = { ...notesIndex };
   const normOld = normalizePath(oldPath).toLowerCase();
   const matchedKey = Object.keys(updatedMap).find(
     (k) => normalizePath(k).toLowerCase() === normOld
@@ -625,7 +620,7 @@ async function applyPhysicalRename(oldPath: string, newPath: string): Promise<vo
   const isActive = !!activeFile && normalizePath(activeFile).toLowerCase() === normOld;
   useVaultStore.setState({
     fileTree: renameInFileTree(fileTree, oldPath, newPath),
-    notesContentMap: updatedMap,
+    notesIndex: updatedMap,
     ...(isActive ? { activeFile: newPath, activeFileName: newFileName } : {}),
   });
   useVaultStore.getState().remapVaultBookmarks(oldPath, newPath);

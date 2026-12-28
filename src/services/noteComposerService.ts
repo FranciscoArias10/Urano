@@ -373,11 +373,8 @@ async function appendOrCreateNote(
     if (isSamePath(liveVault.activeFile, finalPath)) {
       existing = liveVault.fileContent;
     } else {
-      try {
-        existing = await invoke<string>('read_file', { filePath: finalPath });
-      } catch {
-        existing = liveVault.notesContentMap[finalPath] || '';
-      }
+      // An unreadable note must stop the operation: writing would replace its content
+      existing = await invoke<string>('read_file', { filePath: finalPath });
     }
     const merged =
       existing.trim().length > 0
@@ -459,15 +456,15 @@ export async function executeNoteExtraction(
   const writtenContent = await appendOrCreateNote(finalPath, activeVault, exists, rendered);
 
   const latestAfterWrite = useVaultStore.getState();
-  const nextNotesMap = { ...latestAfterWrite.notesContentMap, [finalPath]: writtenContent };
+  const nextNotesMap = { ...latestAfterWrite.notesIndex, [finalPath]: writtenContent };
   if (isSamePath(latestAfterWrite.activeFile, finalPath)) {
     useVaultStore.setState({
       fileContent: writtenContent,
       isDirty: false,
-      notesContentMap: nextNotesMap,
+      notesIndex: nextNotesMap,
     });
   } else {
-    useVaultStore.setState({ notesContentMap: nextNotesMap });
+    useVaultStore.setState({ notesIndex: nextNotesMap });
   }
   await vaultState.refreshTree();
 
@@ -536,11 +533,7 @@ export async function executeNoteMerge(
   if (isSamePath(freshVault.activeFile, sourcePath)) {
     sourceContent = freshVault.fileContent;
   } else {
-    try {
-      sourceContent = await invoke<string>('read_file', { filePath: sourcePath });
-    } catch {
-      sourceContent = freshVault.notesContentMap[sourcePath] || '';
-    }
+    sourceContent = await invoke<string>('read_file', { filePath: sourcePath });
   }
 
   const settings = useSettingsStore.getState().settings;
@@ -558,13 +551,13 @@ export async function executeNoteMerge(
 
   // Sync in-memory content before scanning links
   const updatedMap: Record<string, string> = {
-    ...useVaultStore.getState().notesContentMap,
+    ...useVaultStore.getState().notesIndex,
     [finalPath]: mergedContent,
   };
   if (isSamePath(useVaultStore.getState().activeFile, finalPath)) {
-    useVaultStore.setState({ fileContent: mergedContent, isDirty: false, notesContentMap: updatedMap });
+    useVaultStore.setState({ fileContent: mergedContent, isDirty: false, notesIndex: updatedMap });
   } else {
-    useVaultStore.setState({ notesContentMap: updatedMap });
+    useVaultStore.setState({ notesIndex: updatedMap });
   }
 
   // Update all internal links pointing to sourcePath -> finalPath
@@ -581,7 +574,7 @@ export async function executeNoteMerge(
       console.error(`Error updating links during merge in ${change.filePath}:`, err);
     }
   }
-  useVaultStore.setState({ notesContentMap: updatedMap });
+  useVaultStore.setState({ notesIndex: updatedMap });
 
   // Remap any bookmark pointing to sourcePath onto finalPath before deleting sourcePath
   useVaultStore.getState().remapVaultBookmarks(sourcePath, finalPath);
@@ -589,7 +582,7 @@ export async function executeNoteMerge(
   // Delete the merged source note and open the destination note
   await useVaultStore.getState().deleteItem(sourcePath);
   await useVaultStore.getState().selectFile(finalPath);
-  await useVaultStore.getState().loadAllNotesContent();
+  await useVaultStore.getState().loadNotesIndex();
 
   return {
     targetPath: finalPath,

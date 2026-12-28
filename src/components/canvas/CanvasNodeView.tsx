@@ -6,11 +6,12 @@ import {
   resolveCanvasColor,
 } from './canvasMath';
 import { useVaultStore } from '../../stores/vaultStore';
+import { useNoteText } from '../../services/vaultNotes';
 import { isImagePath } from '../../services/storageAdapter';
 import { resolveImageBlobUrl } from '../../editor/imageExtension';
 import { CanvasMarkdown } from './CanvasMarkdown';
 import { CanvasFloatingMenu } from './CanvasFloatingMenu';
-import { findNoteContentInMap, resolveCanvasVaultFile } from './canvasOperations';
+import { resolveCanvasVaultFile } from './canvasOperations';
 import { useT } from '../../stores/localeStore';
 
 interface CanvasNodeViewProps {
@@ -106,7 +107,7 @@ export const CanvasNodeView: React.FC<CanvasNodeViewProps> = ({
   const [isEditingGroupLabel, setIsEditingGroupLabel] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const { notesContentMap, updateNoteContent, fileTree, files, activeVault } = useVaultStore();
+  const { updateNoteContent, fileTree, files, activeVault } = useVaultStore();
 
   // Un nodo sin color propio usa el estilo por defecto de Urano:
   // borde `1px solid #3a3a3a` y fondo `#1e1e1e` (definidos en canvasStyles.css).
@@ -145,18 +146,21 @@ export const CanvasNodeView: React.FC<CanvasNodeViewProps> = ({
   /* ---------------------------------------------------------------- */
   /* Contenido de la nota del vault                                    */
   /* ---------------------------------------------------------------- */
-  const noteContent = isNoteFile
-    ? findNoteContentInMap(notesContentMap, resolvedFilePath, filePath)
-    : '';
+  const [noteText, setNoteText] = useNoteText(isNoteFile ? resolvedFilePath || filePath : '');
+  const noteContent = noteText ?? '';
+  // Until the note is loaded its editor is read-only: its text must not be overwritten
+  const isNoteLoaded = noteText !== null;
+  const isDraftReadyRef = useRef(false);
   const [noteDraft, setNoteDraft] = useState<string>('');
   const noteDraftRef = useRef<string>('');
 
   useEffect(() => {
-    if (isNoteFile && !isEditing) {
+    if (isNoteFile && (!isEditing || !isDraftReadyRef.current)) {
       setNoteDraft(noteContent);
       noteDraftRef.current = noteContent;
+      isDraftReadyRef.current = isNoteLoaded;
     }
-  }, [noteContent, isNoteFile, isEditing]);
+  }, [noteContent, isNoteFile, isEditing, isNoteLoaded]);
 
   useEffect(() => {
     if (isTextNode) {
@@ -180,10 +184,11 @@ export const CanvasNodeView: React.FC<CanvasNodeViewProps> = ({
   const handleNoteBlur = useCallback(() => {
     setIsEditing(false);
     const targetNotePath = resolvedFilePath || filePath;
-    if (isNoteFile && targetNotePath && noteDraftRef.current !== noteContent) {
+    if (isNoteLoaded && targetNotePath && noteDraftRef.current !== noteContent) {
+      setNoteText(noteDraftRef.current);
       updateNoteContent(targetNotePath, noteDraftRef.current);
     }
-  }, [isNoteFile, resolvedFilePath, filePath, noteContent, updateNoteContent, setIsEditing]);
+  }, [isNoteLoaded, resolvedFilePath, filePath, noteContent, setNoteText, updateNoteContent, setIsEditing]);
 
   const handleGroupLabelBlur = () => {
     setIsEditingGroupLabel(false);
@@ -330,6 +335,7 @@ export const CanvasNodeView: React.FC<CanvasNodeViewProps> = ({
         <textarea
           ref={textareaRef}
           value={noteDraft}
+          readOnly={!isNoteLoaded}
           onChange={(e) => {
             noteDraftRef.current = e.target.value;
             setNoteDraft(e.target.value);
