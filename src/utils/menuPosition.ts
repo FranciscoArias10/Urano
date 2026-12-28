@@ -20,6 +20,18 @@ export function clampToViewport(
   };
 }
 
+/** Places a submenu next to its row: to the right, or to the left when it does not fit. */
+export function placeSubmenu(
+  row: { left: number; right: number; top: number },
+  width: number,
+  height: number
+): { left: number; top: number } {
+  const overlap = 4;
+  const fitsRight = row.right - overlap + width + 8 <= window.innerWidth;
+  const left = fitsRight ? row.right - overlap : row.left + overlap - width;
+  return clampToViewport(left, row.top, width, height);
+}
+
 export interface ClampedPositionOptions {
   margin?: number;
   align?: 'left' | 'right';

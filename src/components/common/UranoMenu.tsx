@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronRight, Check } from 'lucide-react';
-import { clampToViewport } from '../../utils/menuPosition';
+import { clampToViewport, placeSubmenu } from '../../utils/menuPosition';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { canShowNativeMenus, popupNativeMenu } from '../../utils/nativeMenu';
 
@@ -32,7 +33,6 @@ interface MenuItemRowProps {
 
 const MenuItemRow: React.FC<MenuItemRowProps> = ({ item, onTrigger }) => {
   const [isSubmenuOpen, setIsSubmenuOpen] = useState(false);
-  const [opensLeft, setOpensLeft] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
   const hasSubmenu = Boolean(item.submenu && item.submenu.length > 0);
 
@@ -45,10 +45,6 @@ const MenuItemRow: React.FC<MenuItemRowProps> = ({ item, onTrigger }) => {
       onMouseEnter={() => {
         if (item.disabled) return;
         if (hasSubmenu) {
-          if (rowRef.current) {
-            const rect = rowRef.current.getBoundingClientRect();
-            setOpensLeft(rect.right + 200 > window.innerWidth);
-          }
           setIsSubmenuOpen(true);
         }
       }}
@@ -66,10 +62,6 @@ const MenuItemRow: React.FC<MenuItemRowProps> = ({ item, onTrigger }) => {
         e.stopPropagation();
         if (item.disabled) return;
         if (hasSubmenu) {
-          if (rowRef.current) {
-            const rect = rowRef.current.getBoundingClientRect();
-            setOpensLeft(rect.right + 200 > window.innerWidth);
-          }
           setIsSubmenuOpen((prev) => !prev);
         }
       }}
@@ -99,34 +91,55 @@ const MenuItemRow: React.FC<MenuItemRowProps> = ({ item, onTrigger }) => {
         <ChevronRight size={14} className="text-urano-faint ml-2" />
       )}
 
-      {/* Recursive Submenu */}
       {hasSubmenu && isSubmenuOpen && item.submenu && (
-        <div
-          className={`menu top-0 ${opensLeft ? 'right-full -mr-1' : 'left-full -ml-1'} min-w-[185px] shadow-2xl animate-fadeIn z-50`}
-          style={{ position: 'absolute' }}
-          onMouseDown={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-          }}
-          onMouseEnter={() => setIsSubmenuOpen(true)}
-        >
-          <div className="menu-scroll">
-            {item.submenu.map((sub, sIdx) => {
-              if (sub.type === 'separator') {
-                return <div key={sIdx} className="menu-separator" />;
-              }
-              return (
-                <MenuItemRow
-                  key={sIdx}
-                  item={sub}
-                  onTrigger={onTrigger}
-                />
-              );
-            })}
-          </div>
-        </div>
+        <Submenu items={item.submenu} rowRef={rowRef} onTrigger={onTrigger} />
       )}
     </div>
+  );
+};
+
+/**
+ * Drawn in <body>, because a menu scrolls when it is taller than the window and would cut
+ * off anything inside it. React still treats it as part of the row, so hovering it keeps it open.
+ */
+const Submenu: React.FC<{
+  items: MenuItemData[];
+  rowRef: React.RefObject<HTMLDivElement>;
+  onTrigger: MenuItemRowProps['onTrigger'];
+}> = ({ items, rowRef, onTrigger }) => {
+  const submenuRef = useRef<HTMLDivElement>(null);
+  const [coords, setCoords] = useState({ left: 0, top: 0 });
+
+  useLayoutEffect(() => {
+    if (!rowRef.current || !submenuRef.current) return;
+    const { offsetWidth, offsetHeight } = submenuRef.current;
+    setCoords(placeSubmenu(rowRef.current.getBoundingClientRect(), offsetWidth, offsetHeight));
+  }, [rowRef, items.length]);
+
+  return createPortal(
+    <div
+      ref={submenuRef}
+      data-submenu
+      className="menu select-none min-w-[185px] animate-fadeIn"
+      style={coords}
+      onContextMenu={(e) => e.preventDefault()}
+      onMouseDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="menu-scroll">
+        {items.map((sub, idx) =>
+          sub.type === 'separator' ? (
+            <div key={idx} className="menu-separator" />
+          ) : (
+            <MenuItemRow key={idx} item={sub} onTrigger={onTrigger} />
+          )
+        )}
+      </div>
+    </div>,
+    document.body
   );
 };
 
@@ -194,9 +207,8 @@ const HtmlMenu: React.FC<UranoMenuProps> = ({ x, y, items, onClose, align = 'lef
   // Click outside and Escape key dismissal
   useEffect(() => {
     const handlePointerDown = (e: MouseEvent | PointerEvent) => {
-      if (menuRef.current && menuRef.current.contains(e.target as Node)) {
-        return;
-      }
+      const target = e.target as Element;
+      if (menuRef.current?.contains(target) || target.closest?.('[data-submenu]')) return;
       onClose();
     };
 
