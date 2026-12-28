@@ -387,4 +387,62 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn late_remote_edits_are_never_discarded() {
+        let remote = |hash: &str, trashed: bool| DriveItem {
+            id: "id".into(),
+            name: "a.md".into(),
+            mime_type: "text/markdown".into(),
+            md5_checksum: Some(hash.into()),
+            modified_time: None,
+            trashed: Some(trashed),
+            parents: None,
+        };
+        let update = || PlannedOp::UpdateRemote {
+            rel: "a.md".into(),
+            abs: PathBuf::from("a.md"),
+            mtime: 0,
+            file_id: "id".into(),
+        };
+        let trash = || PlannedOp::RemoteTrash { rel: "a.md".into(), file_id: "id".into() };
+
+        let same = remote("base", false);
+        assert!(matches!(recheck_op(update(), &same, "base", Some("mine")), PlannedOp::UpdateRemote { .. }));
+        assert!(matches!(recheck_op(trash(), &same, "base", None), PlannedOp::RemoteTrash { .. }));
+
+        let edited = remote("theirs", false);
+        assert!(matches!(recheck_op(update(), &edited, "base", Some("mine")), PlannedOp::Conflict { .. }));
+        assert!(matches!(recheck_op(update(), &edited, "base", Some("theirs")), PlannedOp::UpdateRemote { .. }));
+        assert!(matches!(recheck_op(trash(), &edited, "base", None), PlannedOp::Download { .. }));
+
+        let deleted = remote("base", true);
+        assert!(matches!(recheck_op(update(), &deleted, "base", Some("mine")), PlannedOp::UploadNew { .. }));
+    }
+
+    #[test]
+    fn uploaded_files_are_indexed_with_their_folders() {
+        let folders: HashMap<String, String> = [("", "ROOT"), ("a", "f-a"), ("a/b", "f-b")]
+            .into_iter()
+            .map(|(rel, id)| (rel.to_string(), id.to_string()))
+            .collect();
+        let mut index = HashMap::new();
+        index_uploaded_file(&mut index, &folders, "a/b/n.md", &fake_drive_item("n", "n.md", "h"));
+        index_uploaded_file(&mut index, &folders, "top.md", &fake_drive_item("t", "top.md", "h2"));
+        let (files, dirs) = build_remote_maps(&index, "ROOT");
+        assert_eq!(files.get("a/b/n.md").map(|f| f.id.as_str()), Some("n"));
+        assert_eq!(files.get("top.md").map(|f| f.id.as_str()), Some("t"));
+        assert_eq!(dirs.get("a/b").map(String::as_str), Some("f-b"));
+    }
+
+    #[test]
+    fn only_files_gone_from_their_folder_count_as_deleted() {
+        let folder = "f-a".to_string();
+        let mut remote = item("n", "n.md", "f-a", "text/markdown", Some("h"));
+        assert!(is_still_in_folder(&remote, Some(&folder)));
+        assert!(!is_still_in_folder(&remote, Some(&"other".to_string())));
+        assert!(!is_still_in_folder(&remote, None));
+        remote.trashed = Some(true);
+        assert!(!is_still_in_folder(&remote, Some(&folder)));
+    }
 }

@@ -104,6 +104,38 @@ pub(super) fn apply_drive_changes(index: &mut HashMap<String, DriveItem>, change
     }
 }
 
+/// Records in the index what this pass just uploaded, instead of waiting for the Changes API
+/// to announce it: until then the next pass would take the new file for one deleted on
+/// another device. `folders` maps vault-relative folder paths to their Drive id.
+pub(super) fn index_uploaded_file(
+    index: &mut HashMap<String, DriveItem>,
+    folders: &HashMap<String, String>,
+    rel: &str,
+    uploaded: &DriveItem,
+) {
+    let mut path = rel;
+    let mut child = DriveItem { trashed: Some(false), ..uploaded.clone() };
+    loop {
+        let (parent_rel, _) = path.rsplit_once('/').unwrap_or(("", path));
+        let Some(parent_id) = folders.get(parent_rel) else { return };
+        child.parents = Some(vec![parent_id.clone()]);
+        index.insert(child.id.clone(), child);
+        if parent_rel.is_empty() || index.contains_key(parent_id) {
+            return;
+        }
+        child = DriveItem {
+            id: parent_id.clone(),
+            name: parent_rel.rsplit('/').next().unwrap_or(parent_rel).to_string(),
+            mime_type: DRIVE_FOLDER_MIME.to_string(),
+            md5_checksum: None,
+            modified_time: None,
+            trashed: Some(false),
+            parents: None,
+        };
+        path = parent_rel;
+    }
+}
+
 /// Lists the whole Drive folder into `index` (files and folders, keyed by id).
 pub(super) async fn collect_remote_index_recursive(
     client: &reqwest::Client,

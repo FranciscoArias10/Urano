@@ -179,7 +179,8 @@ Probados en la app, sin encontrar fallos:
 ### Otros arreglos hechos durante la revisión
 
 - **Error al iniciar sesión con Google**: desde Llavero, Sincronización y la barra de estado no se avisaba de nada si fallaba. Ahora sale un aviso. Probado en la app con respuestas simuladas de Google.
-- **Cerrar sesión durante una sincronización**: seguía subiendo archivos hasta terminar. Ahora se detiene en el archivo en curso. Probado con respuestas simuladas y un test; falta con una cuenta real.
+- **Cerrar sesión durante una sincronización**: seguía subiendo archivos hasta terminar. Ahora se detiene en el archivo en curso. Comprobado con una cuenta real: paró tras 8 de 40 archivos.
+- **Sincronización que perdía cambios**: Google tarda unos segundos en anunciar un cambio reciente, y Urano actuaba con datos viejos. Podía sobrescribir lo que otro equipo acababa de subir, sin crear la copia "(Conflicto …)". También podía mandar a `.urano/trash` una nota recién subida desde el mismo equipo. Ahora consulta el archivo en Drive antes de sobrescribirlo o borrarlo.
 - **Archivos creados fuera de Urano**: no aparecían hasta pulsar Ctrl+R. Ahora Urano vigila la bóveda, y los archivos que otro programa crea, edita, renombra o borra se actualizan solos. Si la nota abierta tiene cambios sin guardar, se conservan los tuyos.
 - **Sugerencias de enlaces `[[`**: la lista se abría solo con pasar el cursor por un enlace. Capturaba las flechas y Enter, y Ctrl+Enter cambiaba el enlace en lugar de abrirlo. Ahora solo se abre al escribir.
 - **Abrir un enlace en una pestaña nueva con Ctrl+Enter**: ninguna pestaña quedaba marcada como activa.
@@ -191,19 +192,23 @@ Probados en la app, sin encontrar fallos:
 
 ---
 
+### Llavero y sincronización
+
+Comprobado en la app con una cuenta real de Google:
+
+- Iniciar sesión, y que la sesión se mantiene al reiniciar. Los tokens se guardan en el Administrador de credenciales de Windows.
+- Cerrar sesión desde la ventana de Ajustes: las dos ventanas pasan a "Sin conectar" y no queda ninguna credencial.
+- Subir, descargar una bóveda, recibir cambios y borrados de otro dispositivo (simulado con una segunda carpeta) y la subida automática al escribir.
+- Conflictos: se conservan las dos versiones.
+
+Para iniciar sesión hacen falta `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` en `.env`. La app instalada todavía no los incluye, así que ahí no se puede iniciar sesión.
+
 ## 2. Falta por probar
-
-### Llavero
-
-Necesita que **tú** inicies sesión con Google: yo no lo hago por ti.
-
-- **Iniciar sesión** y ver el estado "Conectado".
-- **Cerrar sesión** y comprobar que la sincronización se detiene.
-- Comprobar que el estado se actualiza a la vez en la ventana de Ajustes y en la principal.
 
 ### Complementos principales
 
-- Sincronización y sus ajustes: necesitan la sesión de Google del Llavero.
+- Sincronización: repetir con una cuenta real la subida de muchas notas y comprobar que ninguna recién subida acaba en `.urano/trash` (el arreglo ya tiene tests).
+- Los ajustes de la pestaña Sincronización.
 
 ### Limitación conocida
 

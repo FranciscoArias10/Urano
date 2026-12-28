@@ -277,6 +277,48 @@ pub(super) fn plan_sync(
     ops
 }
 
+/// Corrects an operation that would overwrite or trash a Drive file, given what the file is
+/// right now. The Changes API can announce an edit a few seconds late, so the plan may be
+/// based on an old version and would silently discard what another device just uploaded.
+/// `base_hash` is the version both sides had after the last pass.
+pub(super) fn recheck_op(
+    op: PlannedOp,
+    remote: &DriveItem,
+    base_hash: &str,
+    local_hash: Option<&str>,
+) -> PlannedOp {
+    let trashed = remote.trashed == Some(true);
+    let changed = remote
+        .md5_checksum
+        .as_deref()
+        .filter(|hash| !hash.is_empty() && *hash != base_hash);
+    match op {
+        PlannedOp::UpdateRemote { rel, abs, mtime, .. } if trashed => {
+            PlannedOp::UploadNew { rel, abs, mtime }
+        }
+        PlannedOp::UpdateRemote { rel, abs, mtime, file_id }
+            if changed.is_some() && changed != local_hash =>
+        {
+            PlannedOp::Conflict { rel, abs, mtime, file_id }
+        }
+        PlannedOp::RemoteTrash { rel, file_id } if !trashed && changed.is_some() => {
+            PlannedOp::Download {
+                rel,
+                file_id,
+                remote_hash: changed.unwrap_or_default().to_string(),
+                local_hash: None,
+            }
+        }
+        op => op,
+    }
+}
+
+/// The Drive file exists, is not in the trash and is still inside `folder_id`.
+pub(super) fn is_still_in_folder(remote: &DriveItem, folder_id: Option<&String>) -> bool {
+    remote.trashed != Some(true)
+        && folder_id.is_some_and(|id| remote.parents.as_ref().is_some_and(|p| p.contains(id)))
+}
+
 /// md5 of the file currently at `path`, `None` when it does not exist. Used right before a
 /// download overwrites (or a remote deletion trashes) a local file, to detect edits made
 /// after the vault was scanned. Any other read error is returned so the operation is skipped
@@ -449,6 +491,31 @@ pub(super) async fn sync_vault_with_drive_impl(
         }
         emit_progress(&app, op.phase(), index + 1, total_ops, Some(op.rel()));
 
+        let target = match &op {
+            PlannedOp::UpdateRemote { file_id, abs, .. } => Some((file_id.clone(), Some(abs.clone()))),
+            PlannedOp::RemoteTrash { file_id, .. } => Some((file_id.clone(), None)),
+            _ => None,
+        };
+        let op = if let Some((file_id, abs)) = target {
+            match get_remote_file(&client, &token, &file_id).await {
+                Ok(remote) => {
+                    let base = manifest.files.get(op.rel()).map(|e| e.hash.clone()).unwrap_or_default();
+                    let local = abs.and_then(|p| current_local_hash(&p).ok().flatten());
+                    recheck_op(op, &remote, &base, local.as_deref())
+                }
+                Err(err) => {
+                    // Not touching Drive without knowing what it holds; the next pass retries
+                    if matches!(op, PlannedOp::RemoteTrash { .. }) {
+                        failed_remote_trash.insert(op.rel().to_string());
+                    }
+                    record_error(&app, op.rel(), err);
+                    continue;
+                }
+            }
+        } else {
+            op
+        };
+
         match op {
             PlannedOp::UploadNew { rel, abs, mtime } => {
                 let result: Result<(DriveItem, String), String> = async {
@@ -481,6 +548,7 @@ pub(super) async fn sync_vault_with_drive_impl(
 
                 match result {
                     Ok((created, actual_hash)) => {
+                        index_uploaded_file(&mut manifest.remote_index, &folder_cache, &rel, &created);
                         manifest.files.insert(
                             rel.clone(),
                             ManifestFileEntry {
@@ -510,6 +578,7 @@ pub(super) async fn sync_vault_with_drive_impl(
 
                 match result {
                     Ok((updated, actual_hash)) => {
+                        index_uploaded_file(&mut manifest.remote_index, &folder_cache, &rel, &updated);
                         manifest.files.insert(
                             rel.clone(),
                             ManifestFileEntry {
@@ -611,6 +680,7 @@ pub(super) async fn sync_vault_with_drive_impl(
 
                 match result {
                     Ok((updated, actual_hash)) => {
+                        index_uploaded_file(&mut manifest.remote_index, &folder_cache, &rel, &updated);
                         manifest.files.insert(
                             rel.clone(),
                             ManifestFileEntry {
@@ -647,6 +717,27 @@ pub(super) async fn sync_vault_with_drive_impl(
                     }
                     Ok(Some(_)) => {}
                 }
+                // Missing from the listing is not proof of a deletion: Drive can take a few
+                // seconds to list a recent upload. Ask for the file itself. If it is in the
+                // index it was renamed or moved, and the new path is downloaded separately.
+                let drive_id = manifest.files.get(&rel).map(|e| e.drive_id.clone()).unwrap_or_default();
+                if !drive_id.is_empty() && !manifest.remote_index.contains_key(&drive_id) {
+                    match get_remote_file(&client, &token, &drive_id).await {
+                        Ok(remote) => {
+                            let parent_rel = rel.rsplit_once('/').map(|(dir, _)| dir).unwrap_or("");
+                            if is_still_in_folder(&remote, folder_cache.get(parent_rel)) {
+                                index_uploaded_file(&mut manifest.remote_index, &folder_cache, &rel, &remote);
+                                continue;
+                            }
+                        }
+                        Err(err) if err.contains("(HTTP 404)") => {}
+                        Err(err) => {
+                            failed_local_trash.insert(rel.clone());
+                            record_error(&app, &rel, err);
+                            continue;
+                        }
+                    }
+                }
                 match move_to_local_trash(v_path, config_dir.as_deref(), &rel, &abs) {
                 Ok(()) => {
                     manifest.files.remove(&rel);
@@ -663,6 +754,7 @@ pub(super) async fn sync_vault_with_drive_impl(
             PlannedOp::RemoteTrash { rel, file_id } => match trash_remote_file(&client, &token, &file_id).await {
                 Ok(()) => {
                     manifest.files.remove(&rel);
+                    manifest.remote_index.remove(&file_id);
                     emit_log(&app, "trash", Some(&rel), None);
                     deleted += 1;
                 }

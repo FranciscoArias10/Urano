@@ -305,6 +305,33 @@ pub(super) async fn update_file_content(
     upload_file_content(client, token, file_id, content).await
 }
 
+/// Current metadata of a Drive file, straight from the file itself.
+pub(super) async fn get_remote_file(
+    client: &reqwest::Client,
+    token: &str,
+    file_id: &str,
+) -> Result<DriveItem, String> {
+    let resp = client
+        .get(format!(
+            "https://www.googleapis.com/drive/v3/files/{}?{},trashed,parents",
+            file_id, UPLOAD_FIELDS
+        ))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| format!("Error consultando un archivo de Google Drive: {}", e))?;
+    if !resp.status().is_success() {
+        return Err(response_error(
+            &format!("Error consultando el archivo {} de Google Drive", file_id),
+            resp,
+        )
+        .await);
+    }
+    resp.json()
+        .await
+        .map_err(|e| format!("Error leyendo los datos de un archivo de Google Drive: {}", e))
+}
+
 pub(super) async fn download_file_bytes(
     client: &reqwest::Client,
     token: &str,
