@@ -1023,15 +1023,15 @@ export const Editor: React.FC<EditorProps> = ({
         >
           {/* Inline Title (.inline-title) directly above the CodeMirror 6 canvas */}
           {showInlineTitle && (
-            <div
-              className={`w-full ${
-                readableLineLength ? 'max-w-[var(--file-line-width,700px)] mx-auto' : ''
-              } px-12 pt-6 shrink-0`}
-            >
+            /* The margin goes outside the line width, as in the text below, so both start
+               at the same point */
+            <div className="w-full px-12 pt-6 shrink-0">
               <input
                 ref={inlineTitleRef}
                 type="text"
-                className="inline-title"
+                className={`inline-title block ${
+                  readableLineLength ? 'max-w-[var(--file-line-width,700px)] mx-auto' : ''
+                }`}
                 value={draftTitle}
                 aria-invalid={hasInlineTitleError ? 'true' : undefined}
                 spellCheck={spellcheck}

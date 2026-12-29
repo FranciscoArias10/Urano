@@ -300,7 +300,7 @@ export const FileTree: React.FC<FileTreeProps> = ({ items, depth = 0, onOpenInNe
   const canvasPluginEnabled = useSettingsStore((s) => s.settings.corePlugins.canvas);
   const sortMenuItems: MenuItemData[] = sortOptions.map((opt) => ({
     title: opt.label,
-    icon: sortOrder === opt.order ? <Check size={13} className="text-orange-500" /> : <span className="w-3.5" />,
+    icon: sortOrder === opt.order ? <Check size={13} className="text-orange-500" /> : <span className="w-3.5 shrink-0" />,
     action: () => setSortOrder(opt.order),
   }));
 
@@ -1158,7 +1158,7 @@ const FileTreeItem: React.FC<FileTreeItemProps> = ({ item, depth }) => {
               {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
             </span>
           ) : (
-            <span className="w-3.5" />
+            <span className="w-3.5 shrink-0" />
           )}
 
           {isRenaming ? (
