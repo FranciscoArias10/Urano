@@ -67,9 +67,7 @@ pub fn run() {
             }
 
             if let Some(window) = app.get_webview_window("main") {
-                if let Some(icon) = app.default_window_icon() {
-                    let _ = window.set_icon(icon.clone());
-                }
+                commands::window_icon::apply_default(app.handle(), &window);
                 commands::window::restore_main_window_state(app.handle(), &window);
             }
 

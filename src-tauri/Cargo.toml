@@ -54,6 +54,8 @@ wry = { version = "0.57", default-features = false, features = ["os-webview"] }
 # Same versions as wry; used to store the microphone permission.
 webview2-com = "0.39"
 windows-core = "0.62"
+# Window icon shown in Alt+Tab (Tauri only sets the small one).
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
 
 # Keep our own crate in debug, but optimize dependencies (tauri, wry, tokio, image...)
 # so `tauri dev` IPC, asset streaming and image handling run at near-release speed.

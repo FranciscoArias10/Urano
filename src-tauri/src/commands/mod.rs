@@ -7,5 +7,6 @@ pub mod theme;
 pub mod watcher;
 pub mod webviewer;
 pub mod window;
+pub mod window_icon;
 pub mod drive_sync;
 

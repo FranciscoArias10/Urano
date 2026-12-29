@@ -454,9 +454,7 @@ pub async fn open_settings_window(
         apply_window_translucency(&window, true, true);
     }
 
-    if let Some(icon) = app.default_window_icon() {
-        let _ = window.set_icon(icon.clone());
-    }
+    super::window_icon::apply_default(&app, &window);
     let _ = window.set_focus();
 
     Ok(())
@@ -465,7 +463,6 @@ pub async fn open_settings_window(
 #[tauri::command]
 pub fn set_custom_window_icon(
     app: tauri::AppHandle,
-    window: tauri::Window,
     icon_path: Option<String>,
 ) -> Result<(), String> {
     use tauri::Manager;
@@ -473,16 +470,12 @@ pub fn set_custom_window_icon(
         let decoded = image::open(&path_str)
             .map_err(|e| format!("No se pudo cargar el icono desde {path_str}: {e}"))?
             .to_rgba8();
-        let (width, height) = decoded.dimensions();
-        let raw = decoded.into_raw();
-        let _ = window.set_icon(tauri::image::Image::new_owned(raw.clone(), width, height));
         for (_, w) in app.webview_windows() {
-            let _ = w.set_icon(tauri::image::Image::new_owned(raw.clone(), width, height));
+            super::window_icon::apply_custom(&w, &decoded);
         }
-    } else if let Some(default_icon) = app.default_window_icon() {
-        let _ = window.set_icon(default_icon.clone());
+    } else {
         for (_, w) in app.webview_windows() {
-            let _ = w.set_icon(default_icon.clone());
+            super::window_icon::apply_default(&app, &w);
         }
     }
     Ok(())

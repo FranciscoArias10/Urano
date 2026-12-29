@@ -5627,6 +5627,7 @@ dependencies = [
  "walkdir",
  "webkit2gtk",
  "webview2-com",
+ "windows",
  "windows-core",
  "wry",
 ]
