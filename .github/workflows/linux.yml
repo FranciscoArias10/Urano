@@ -1,0 +1,101 @@
+# Builds the Linux packages (AppImage and .deb).
+#
+# - Publishing a release adds them to it.
+# - Run it by hand (Actions > Linux packages > Run workflow) to get them without publishing.
+#
+# GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are repository secrets. Without them the app
+# works but cannot sign in with Google, so they are required for releases.
+name: Linux packages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/linux.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # The oldest system with WebKitGTK 4.1: packages built on a newer one do not open on
+    # older distributions.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
+            xdg-utils xvfb dbus-x11
+
+      - run: npm ci
+
+      - name: Check the Google credentials
+        if: github.event_name == 'release'
+        env:
+          CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          if [ -z "$CLIENT_ID" ] || [ -z "$CLIENT_SECRET" ]; then
+            echo "::error::Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to the repository secrets"
+            exit 1
+          fi
+
+      - name: Build
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: npm run tauri build -- --bundles appimage,deb
+
+      - name: Collect the packages
+        run: |
+          mkdir packages
+          cp src-tauri/target/release/bundle/appimage/*.AppImage packages/
+          cp src-tauri/target/release/bundle/deb/*.deb packages/
+          ls -la packages
+
+      # It must still be running after 20 seconds (timeout ends it with 124)
+      - name: Check that the AppImage opens
+        run: |
+          code=0
+          APPIMAGE_EXTRACT_AND_RUN=1 dbus-run-session -- xvfb-run -a \
+            timeout 20 packages/*.AppImage || code=$?
+          echo "Exit code: $code"
+          test "$code" -eq 124
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: urano-linux
+          path: packages/
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: urano-linux
+          path: packages
+
+      - name: Add the packages to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" packages/* --repo "$GITHUB_REPOSITORY" --clobber
