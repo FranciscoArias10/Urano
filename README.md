@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Windows%20(beta)-blue?style=flat-square" alt="Platform" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20(beta)-blue?style=flat-square" alt="Platform" />
   <img src="https://img.shields.io/badge/Engine-Tauri%202.0%20(Rust)-orange?style=flat-square" alt="Tauri 2" />
   <img src="https://img.shields.io/badge/Editor-CodeMirror%206-green?style=flat-square" alt="CodeMirror 6" />
   <img src="https://img.shields.io/badge/License-MIT-yellow?style=flat-square" alt="License" />
@@ -93,11 +93,11 @@ Powered by a modular next-generation editor architecture in Urano:
 
 ## ⬇️ Download
 
-Get the Windows installer from [Releases](https://github.com/FranciscoArias10/Urano/releases). Urano is in beta: keep a copy of your notes.
+Get Urano for Windows or Linux from [Releases](https://github.com/FranciscoArias10/Urano/releases). Urano is in beta: keep a copy of your notes.
 
-The installer is not signed yet, so Windows may show *"Windows protected your PC"*. Choose **More info → Run anyway**.
+The Windows installer is not signed yet, so Windows may show *"Windows protected your PC"*. Choose **More info → Run anyway**.
 
-Linux and macOS have no installer yet. You can build Urano from source, but this version has only been tested on Windows.
+On Linux, use the `.deb` (Ubuntu 22.04, Debian 12 or later) or the `.AppImage`. macOS has no installer yet, and Urano has not been tested there.
 
 ---
 
