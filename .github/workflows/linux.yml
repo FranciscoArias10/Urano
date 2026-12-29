@@ -4,7 +4,7 @@
 # - Run it by hand (Actions > Linux packages > Run workflow) to get them without publishing.
 #
 # GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are repository secrets. Without them the app
-# works but cannot sign in with Google, so they are required for releases.
+# works but cannot sign in with Google, so only the test builds of this file go without them.
 name: Linux packages
 
 on:
@@ -44,7 +44,7 @@ jobs:
       - run: npm ci
 
       - name: Check the Google credentials
-        if: github.event_name == 'release'
+        if: github.event_name != 'push'
         env:
           CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
